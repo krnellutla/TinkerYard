@@ -6,7 +6,7 @@ import { formatMoney, matchesConversion, toCents } from "../src/split/lib/money"
 import { runChecks } from "../src/lib/checks";
 import { DEMO_RECEIPTS, buildBangkokDemoEntries } from "../src/split/lib/demoData";
 import { PALAWAN_ITINERARY, PALAWAN_RECEIPTS, PALAWAN_ROUNDS, PALAWAN_TRIP, buildPalawanDemoEntries, itineraryText } from "../src/split/lib/demoPalawanData";
-import { categoryBreakdown, currencyBreakdown, dailySpending, memberComparison } from "../src/split/lib/analytics";
+import { buildDonutArcs, categoryBreakdown, currencyBreakdown, dailySpending, memberComparison, type CategorySlice } from "../src/split/lib/analytics";
 import type { Expense, Member } from "../src/split/lib/types";
 
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
@@ -366,4 +366,27 @@ test("palawan demo: 8D7N itinerary, SGD <-> PHP math, VAT-inclusive receipts, an
   const net = netBalances(entries, Object.values(ids));
   assert.equal(sum(net), 0);
   assert.ok(simplifiedDebts(entries).length <= 5);
+});
+
+test("buildDonutArcs: single full circle and strictly non-overlapping multi-slice arcs", () => {
+  const single: CategorySlice[] = [{ category: "food", label: "Food & drink", icon: "🍽️", amount: 5000, count: 1, pct: 100 }];
+  const singleArcs = buildDonutArcs(single, 94, 94, 74);
+  assert.equal(singleArcs.length, 1);
+  assert.equal(singleArcs[0].isFullCircle, true);
+
+  const multi: CategorySlice[] = [
+    { category: "travel", label: "Travel & stays", icon: "🏨", amount: 7000, count: 2, pct: 70 },
+    { category: "food", label: "Food & drink", icon: "🍽️", amount: 2900, count: 3, pct: 29 },
+    { category: "other", label: "Other", icon: "📦", amount: 100, count: 1, pct: 1 },
+  ];
+  const arcs = buildDonutArcs(multi, 94, 94, 74);
+  assert.equal(arcs.length, 3);
+  for (let i = 0; i < arcs.length; i++) {
+    assert.equal(arcs[i].isFullCircle, false);
+    assert.ok(arcs[i].endAngle > arcs[i].startAngle);
+    assert.match(arcs[i].d, /^M .+ A .+/);
+    if (i < arcs.length - 1) {
+      assert.ok(arcs[i].endAngle < arcs[i + 1].startAngle, `arc ${i} must end before arc ${i + 1} starts`);
+    }
+  }
 });

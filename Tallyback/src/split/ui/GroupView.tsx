@@ -9,19 +9,19 @@ import { ActivityList } from "./Dashboard";
 import { ExpenseForm, PaymentForm } from "./EntryForms";
 import { SettleUp } from "./SettleUp";
 import { RoundsCard, StartRounds } from "./Rounds";
-import { TripForm, TripSummaryView } from "./Trip";
+import { TripForm, TripSummaryText } from "./Trip";
 import { lastPaidDates, payOrder } from "../lib/turns";
-import { tripPhase, tripSummary } from "../lib/trip";
+import { tripLength, tripSummary } from "../lib/trip";
 import { REPEATS } from "../lib/repeat";
 import type { BillDraft } from "../lib/fromBill";
-import { Avatar, ErrorNote, Sheet, Standing, Tabs, api, errorText, field, fieldBase, iconButton, primary, secondary, today, when } from "./kit";
+import { Avatar, ErrorNote, Sheet, Tabs, api, errorText, field, fieldBase, iconButton, primary, secondary, when } from "./kit";
 import { ReceiptViewer, receiptUrl, useReceiptPickers } from "./receipt";
 import { ENABLE_BILL_SCAN } from "@tallyback/ui/Home";
 import { categoryBreakdown, currencyBreakdown, dailySpending, memberComparison } from "../lib/analytics";
 import { CategoryDonutChart, CurrencyExposureCard, DailySpendChart, MemberPaidVsShareChart } from "./Charts";
 
-// One group: its expenses, who owes whom, spending totals and what happened, plus its settings.
-type Tab = "expenses" | "balances" | "totals" | "activity";
+// One group: its expenses, who owes whom, spending totals and trip analytics, plus its settings.
+type Tab = "expenses" | "balances" | "totals" | "trip";
 type Open =
   | { kind: "add"; file?: File }
   | { kind: "edit"; expense: Expense }
@@ -31,7 +31,6 @@ type Open =
   | { kind: "settings" }
   | { kind: "rounds" }
   | { kind: "trip-edit" }
-  | { kind: "trip" }
   | null;
 
 // `draft`: arrived from "Split this bill", so the pre-filled expense form opens once the group loads.
@@ -101,94 +100,27 @@ export function GroupView({ id, onBack, draft, onDraftDone }: { id: string; onBa
   const owesMe = g.debts.filter((t) => t.to === g.meId);
   // Whose turn to pay for the next thing: whoever owes the group the most.
   const nextPayer = active.length > 1 && g.expenses.some((e) => !e.deleted) ? payOrder(active.map((m) => m.id), g.balances, lastPaidDates(g.expenses))[0] : null;
-  const phase = g.trip ? tripPhase(g.trip, today()) : null;
-  const tripTotal = g.trip ? tripSummary(g.trip, g.expenses).total : 0;
-  const remind = () => window.open(`https://wa.me/?text=${encodeURIComponent(formatSettlementWhatsApp(g, nameOf))}`, "_blank");
+  const headerSub = g.trip
+    ? `${g.trip.destination} · ${g.trip.start.slice(5)} to ${g.trip.end.slice(5)} · ${g.trip.currency} → ${g.currency}`
+    : `${active.length} members · ${g.currency}`;
 
   return (
     <section className="space-y-4 pb-24">
-      <div className="-mx-1 flex items-center justify-between">
+      <div className="-mx-1 flex items-center justify-between gap-2">
         <button onClick={onBack} aria-label="All groups" className={`${iconButton} text-xl text-muted`}>
           ←
         </button>
-        <h1 className="flex min-w-0 items-center gap-2 truncate text-lg font-semibold">
-          <span aria-hidden="true">{kindOf(g.kind).icon}</span>
-          <span className="truncate">{g.name}</span>
-        </h1>
+        <div className="min-w-0 flex-1 text-center">
+          <h1 className="flex items-center justify-center gap-1.5 truncate text-base font-semibold">
+            <span aria-hidden="true">{kindOf(g.kind).icon}</span>
+            <span className="truncate">{g.name}</span>
+          </h1>
+          <p className="truncate text-xs text-muted">{headerSub}</p>
+        </div>
         <button onClick={() => setOpen({ kind: "settings" })} aria-label="Group settings" className={`${iconButton} text-xl text-muted`}>
           ⋯
         </button>
       </div>
-
-      <div className="rounded-3xl bg-ink p-5 text-white">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[13px] text-white/70">{mine > 0 ? "You are owed" : mine < 0 ? "You owe" : "You're all square"}</p>
-            <p className="mt-1 text-[40px] font-semibold leading-[44px] tracking-tight tabular-nums">{formatMoney(Math.abs(mine), g.currency)}</p>
-          </div>
-          <span className="flex shrink-0 -space-x-2 pt-1" aria-label={`${active.length} people`}>
-            {active.slice(0, 4).map((m) => (
-              <span key={m.id} className="rounded-full ring-2 ring-ink">
-                <Avatar name={m.name} size={28} />
-              </span>
-            ))}
-            {active.length > 4 && <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-[11px] ring-2 ring-ink">+{active.length - 4}</span>}
-          </span>
-        </div>
-        <div className="mt-4 flex gap-2">
-          {iOwe ? (
-            <button onClick={() => setOpen({ kind: "settle", preset: iOwe })} className="min-h-11 rounded-full bg-white px-5 text-sm font-semibold text-ink active:scale-[.98]">
-              Pay {nameOf(iOwe.to)} {formatMoney(iOwe.amount, g.currency)}
-            </button>
-          ) : owesMe.length ? (
-            <button onClick={remind} className="min-h-11 rounded-full bg-white px-5 text-sm font-semibold text-ink active:scale-[.98]">
-              Remind on WhatsApp
-            </button>
-          ) : null}
-          <button onClick={() => setOpen({ kind: "settle" })} className="min-h-11 rounded-full border border-white/30 px-5 text-sm font-medium active:scale-[.98]">
-            Settle up
-          </button>
-        </div>
-        {nextPayer && !g.tab && <p className="mt-3 text-sm text-white/80">{nextPayer === g.meId ? "🫵 Your turn to pay next" : `👉 ${nameOf(nextPayer)}'s turn to pay next`}</p>}
-        {!g.tab && active.length > 1 && (
-          <button onClick={() => setOpen({ kind: "rounds" })} className="mt-1 min-h-11 text-sm font-medium underline underline-offset-4">
-            🍻 Start rounds
-          </button>
-        )}
-      </div>
-
-      {g.trip && phase ? (
-        <button onClick={() => setOpen({ kind: "trip" })} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-line bg-card px-4 py-2.5 text-left active:scale-[.99]">
-          <span className="min-w-0">
-            <span className="block truncate font-medium">✈️ {g.trip.destination}</span>
-            <span className="block text-xs text-muted">
-              {phase.phase === "during" ? `Day ${phase.day} of ${phase.of}` : phase.phase === "before" ? `Starts in ${phase.inDays} day${phase.inDays === 1 ? "" : "s"}` : "Trip's over: see the wrap-up"} · {formatMoney(tripTotal, g.currency)}
-            </span>
-          </span>
-          <span aria-hidden="true" className="text-muted">›</span>
-        </button>
-      ) : (
-        g.kind === "trip" && (
-          <button onClick={() => setOpen({ kind: "trip-edit" })} className="min-h-14 w-full rounded-2xl border border-dashed border-line px-4 text-sm font-medium active:scale-[.99]">
-            ✈️ Set up the trip: place, dates, local currency
-          </button>
-        )
-      )}
-
-      {g.tab && <RoundsCard g={g} nameOf={nameOf} onChanged={reload} />}
-      {/* The floating buttons would cover the round buttons, so they sit here while rounds are on. */}
-      {g.tab && (
-        <div className="flex gap-2">
-          {ENABLE_BILL_SCAN && (
-            <button onClick={scan.takePhoto} className={`${secondary} flex-1`}>
-              Scan receipt
-            </button>
-          )}
-          <button onClick={() => setOpen({ kind: "add" })} className={`${ENABLE_BILL_SCAN ? secondary : primary} flex-1`}>
-            + Add an expense
-          </button>
-        </div>
-      )}
 
       <Tabs
         value={tab}
@@ -197,13 +129,85 @@ export function GroupView({ id, onBack, draft, onDraftDone }: { id: string; onBa
           { id: "expenses", label: "Expenses" },
           { id: "balances", label: "Balances" },
           { id: "totals", label: "Totals" },
-          { id: "activity", label: "Activity" },
+          { id: "trip", label: "Trip" },
         ]}
       />
       <ErrorNote text={error} />
 
       {tab === "expenses" && (
         <div className="space-y-3">
+          <div className="overflow-hidden rounded-2xl bg-ink p-4 text-white">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs text-white/70">Your net balance</p>
+              <span className="flex shrink-0 -space-x-1.5" aria-label={`${active.length} members`}>
+                {active.slice(0, 4).map((m) => (
+                  <span
+                    key={m.id}
+                    className={`flex h-6 w-6 items-center justify-center rounded-full text-[9px] font-bold text-white ring-2 ring-ink ${
+                      (g.balances[m.id] ?? 0) > 0 ? "bg-[#15803D]" : "bg-[#35322D]"
+                    }`}
+                  >
+                    {m.name.slice(0, 2).toUpperCase()}
+                  </span>
+                ))}
+                {active.length > 4 && (
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/20 text-[9px] font-bold text-white ring-2 ring-ink">
+                    +{active.length - 4}
+                  </span>
+                )}
+              </span>
+            </div>
+
+            <p
+              className={`mt-1.5 truncate text-2xl font-bold leading-tight tracking-tight tabular-nums ${
+                mine > 0 ? "text-[#4ADE80]" : mine < 0 ? "text-[#FB923C]" : "text-white"
+              }`}
+            >
+              {mine > 0 ? `Gets back ${formatMoney(mine, g.currency)}` : mine < 0 ? `You owe ${formatMoney(Math.abs(mine), g.currency)}` : "Settled up"}
+            </p>
+
+            <div className="mt-3 flex gap-2">
+              <button
+                onClick={() => setOpen({ kind: "settle", preset: iOwe ?? owesMe[0] })}
+                className="min-h-10 min-w-0 flex-1 truncate rounded-xl bg-white px-3 text-xs font-semibold text-ink active:scale-[.98]"
+              >
+                {iOwe ? `Pay ${nameOf(iOwe.to)} ${formatMoney(iOwe.amount, g.currency)}` : "Settle up"}
+              </button>
+              <button
+                onClick={() => setTab("trip")}
+                className="min-h-10 shrink-0 rounded-xl bg-white/12 px-3.5 text-xs font-semibold text-white active:scale-[.98]"
+              >
+                ✈️ Trip &amp; FX
+              </button>
+            </div>
+
+            {!g.tab && active.length > 1 && (
+              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-white/10 pt-2 text-xs text-white/75">
+                <span className="min-w-0 truncate">
+                  {nextPayer ? (nextPayer === g.meId ? "🫵 Your turn to pay next" : `👉 ${nameOf(nextPayer)}'s turn next`) : ""}
+                </span>
+                <button onClick={() => setOpen({ kind: "rounds" })} className="shrink-0 font-medium text-white underline underline-offset-4">
+                  🍻 Rounds
+                </button>
+              </div>
+            )}
+          </div>
+
+          {g.tab && <RoundsCard g={g} nameOf={nameOf} onChanged={reload} />}
+          {/* The floating buttons would cover the round buttons, so they sit here while rounds are on. */}
+          {g.tab && (
+            <div className="flex gap-2">
+              {ENABLE_BILL_SCAN && (
+                <button onClick={scan.takePhoto} className={`${secondary} flex-1`}>
+                  Scan receipt
+                </button>
+              )}
+              <button onClick={() => setOpen({ kind: "add" })} className={`${ENABLE_BILL_SCAN ? secondary : primary} flex-1`}>
+                + Add an expense
+              </button>
+            </div>
+          )}
+
           {g.expenses.length > 5 && (
             <input
               type="search"
@@ -261,11 +265,11 @@ export function GroupView({ id, onBack, draft, onDraftDone }: { id: string; onBa
 
       {tab === "balances" && <Balances g={g} nameOf={nameOf} onPay={(preset) => setOpen({ kind: "settle", preset })} onChanged={reload} />}
       {tab === "totals" && <Totals g={g} />}
-      {tab === "activity" && <ActivityList items={g.activity} />}
+      {tab === "trip" && <TripTab g={g} onEditTrip={() => setOpen({ kind: "trip-edit" })} />}
 
-      {/* Thumb-reach actions above the tab bar: Scan opens the camera when enabled, + adds an expense. */}
+      {/* Thumb-reach actions above the tab bar: only shown on the Expenses tab so other tabs stay unobstructed. */}
       {ENABLE_BILL_SCAN && scan.inputs}
-      {!open && !g.tab && g.expenses.length > 0 && (
+      {tab === "expenses" && !open && !g.tab && g.expenses.length > 0 && (
         <div className="fixed right-4 z-30 flex items-center gap-2" style={{ bottom: "calc(var(--tabbar-h) + 16px)" }}>
           {ENABLE_BILL_SCAN ? (
             <>
@@ -312,7 +316,6 @@ export function GroupView({ id, onBack, draft, onDraftDone }: { id: string; onBa
       {detail && <ExpenseDetail g={g} e={detail} nameOf={nameOf} onClose={() => setOpen(null)} onEdit={() => setOpen({ kind: "edit", expense: detail })} onChanged={reload} />}
       {open?.kind === "rounds" && <StartRounds g={g} onClose={() => setOpen(null)} onStarted={saved} />}
       {open?.kind === "trip-edit" && <TripForm g={g} onClose={() => setOpen(null)} onSaved={saved} />}
-      {open?.kind === "trip" && g.trip && <TripSummaryView g={g} nameOf={nameOf} onClose={() => setOpen(null)} onEdit={() => setOpen({ kind: "trip-edit" })} onSettle={() => setOpen({ kind: "settle" })} />}
       {open?.kind === "settings" && <Settings g={g} onClose={() => setOpen(null)} onChanged={reload} onDeleted={onBack} />}
     </section>
   );
@@ -429,67 +432,115 @@ function Balances({
   }
 
   return (
-    <div className="space-y-5">
-      <ul className="space-y-2">
-        {people.map((m) => (
-          <li key={m.id} className="flex items-center gap-3 rounded-2xl border border-line bg-card p-3">
-            <Avatar name={m.name} />
-            <span className="min-w-0 flex-1 truncate font-medium">{m.id === g.meId ? `${m.name} (you)` : m.name}</span>
-            <Standing cents={g.balances[m.id] ?? 0} currency={g.currency} you={false} className="text-sm" />
-          </li>
-        ))}
-      </ul>
-
-      <div>
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className="font-semibold">{g.simplify ? "Fewest payments to settle" : "Who owes whom"}</h3>
-          <label className="flex items-center gap-2 text-sm text-muted">
-            Simplify debts
-            <input type="checkbox" checked={g.simplify} disabled={busy} onChange={toggle} className="h-4 w-4 accent-ink" />
-          </label>
+    <div className="space-y-3.5">
+      {/* Net Standings */}
+      <div className="rounded-2xl border border-line bg-card p-4">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <h3 className="text-base font-bold">Net standings</h3>
+          <span className="rounded-full bg-good-soft px-2.5 py-1 text-[10px] font-semibold text-good">Zero-sum verified</span>
         </div>
-        {g.debts.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-line p-6 text-center text-sm text-muted">Everyone is settled up.</p>
-        ) : (
-          <ul className="space-y-2">
-            {g.debts.map((t) => (
-              <li key={`${t.from}-${t.to}`} className="flex items-center gap-3 rounded-2xl border border-line bg-card p-3 text-sm">
-                <span className="min-w-0 flex-1">
-                  <b className="font-medium">{nameOf(t.from)}</b> {t.from === g.meId ? "owe" : "owes"} <b className="font-medium">{nameOf(t.to)}</b>
-                  <span className="block text-base font-semibold">{formatMoney(t.amount, g.currency)}</span>
+        <ul className="divide-y divide-line">
+          {people.map((m) => {
+            const bal = g.balances[m.id] ?? 0;
+            const balColor = bal > 0 ? "text-good" : bal < 0 ? "text-bad" : "text-muted";
+            return (
+              <li key={m.id} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Avatar name={m.name} size={34} />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">{m.id === g.meId ? `${m.name} (you)` : m.name}</p>
+                    <p className="text-xs text-muted">{bal > 0 ? "gets back" : bal < 0 ? "owes" : "settled up"}</p>
+                  </div>
+                </div>
+                <span className={`shrink-0 font-mono text-xs font-bold tabular-nums ${balColor}`}>
+                  {bal > 0 ? "+" : bal < 0 ? "−" : ""}
+                  {formatMoney(Math.abs(bal), g.currency)}
                 </span>
-                <button onClick={() => onPay(t)} className={secondary}>
-                  Record
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      {/* Simplify Debts Toggle */}
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">Simplify debts</p>
+          <p className="text-xs text-muted">
+            {g.simplify ? `Fewest payments (${g.debts.length} transfers)` : `Pairwise debts (${g.debts.length} transfers)`}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={g.simplify}
+          aria-label="Simplify debts"
+          disabled={busy}
+          onClick={toggle}
+          className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors disabled:opacity-50 ${
+            g.simplify ? "bg-good" : "bg-line"
+          }`}
+        >
+          <span
+            className={`h-6 w-6 rounded-full bg-white shadow transition-transform ${
+              g.simplify ? "translate-x-5" : "translate-x-0"
+            }`}
+          />
+        </button>
+      </div>
+
+      {/* Suggested Transfers */}
+      <div className="rounded-2xl border border-line bg-card p-4">
+        <h3 className="mb-2.5 text-base font-bold">How to settle</h3>
+        {g.debts.length === 0 ? (
+          <p className="text-sm font-medium text-good">Everyone is settled up!</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {g.debts.map((t) => (
+              <li key={`${t.from}-${t.to}`} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold">
+                    {nameOf(t.from)} → {nameOf(t.to)}
+                  </p>
+                  <p className={`font-mono text-base font-bold tabular-nums ${t.from === g.meId ? "text-bad" : "text-ink"}`}>
+                    {formatMoney(t.amount, g.currency)}
+                  </p>
+                </div>
+                <button
+                  onClick={() => onPay(t)}
+                  className="min-h-9 shrink-0 rounded-xl bg-ink px-3.5 text-xs font-semibold text-white active:scale-[.98]"
+                >
+                  Settleup
                 </button>
               </li>
             ))}
           </ul>
         )}
-        <p className="mt-2 text-xs text-muted">
-          {g.simplify
-            ? "Debts are combined across the group, so nobody pays someone just to have it passed on."
-            : "Each expense is settled between the people who shared it; turn on Simplify debts for fewer payments."}
-        </p>
       </div>
 
+      {/* 1-Tap WhatsApp Tally */}
       {g.debts.length > 0 && (
-        <div className="rounded-2xl border border-line bg-card p-4">
-          <div className="flex items-baseline justify-between gap-2">
-            <h3 className="font-semibold">Send settlement summary</h3>
-            <span className="text-xs text-muted">1-tap group tally</span>
+        <div className="space-y-2.5 rounded-2xl border border-line bg-card p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-base font-bold">Send settlement summary</h3>
+            <span className="rounded-full bg-good-soft px-2.5 py-1 text-[10px] font-semibold text-good">1-tap</span>
           </div>
-          <pre className="mt-2.5 whitespace-pre-wrap rounded-xl border border-line bg-paper p-3 font-mono text-xs leading-relaxed text-ink">
+          <pre className="whitespace-pre-wrap rounded-xl bg-paper p-3 font-mono text-[11px] leading-relaxed text-muted">
             {summaryText}
           </pre>
-          <div className="mt-3 flex gap-2">
+          <div className="flex gap-2">
             <button
               type="button"
               onClick={shareWhatsApp}
-              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-wa text-sm font-medium text-white active:scale-[.99]"
+              className="flex min-h-12 flex-[1.4] items-center justify-center gap-1.5 rounded-xl bg-wa px-3 text-xs font-semibold text-[#072613] active:scale-[.99]"
             >
-              Share tally on WhatsApp
+              💬 Share on WhatsApp
             </button>
-            <button type="button" onClick={copySummary} className="h-11 rounded-xl border border-line bg-paper px-4 text-sm font-medium">
+            <button
+              type="button"
+              onClick={copySummary}
+              className="min-h-12 flex-1 rounded-xl border border-line bg-paper px-4 text-xs font-semibold text-ink active:scale-[.99]"
+            >
               {copied ? "Copied ✓" : "Copy"}
             </button>
           </div>
@@ -508,20 +559,18 @@ function Totals({ g }: { g: GroupDetail }) {
       iPaid: live.reduce((a, e) => a + (e.paid[g.meId] ?? 0), 0),
       categories: categoryBreakdown(g.expenses),
       members: memberComparison(g.expenses, g.members),
-      daily: dailySpending(g.expenses),
-      currencies: currencyBreakdown(g.expenses, g.currency),
     };
   }, [g]);
   const tile = (label: string, cents: number) => (
-    <div className="rounded-2xl border border-line bg-card p-3">
-      <p className="text-xs text-muted">{label}</p>
-      <p className="mt-1 text-lg font-semibold tabular-nums">{formatMoney(cents, g.currency)}</p>
+    <div className="min-w-0 rounded-2xl border border-line bg-card p-3">
+      <p className="truncate text-xs text-muted">{label}</p>
+      <p className="mt-1 truncate text-sm font-bold tabular-nums sm:text-base">{formatMoney(cents, g.currency)}</p>
     </div>
   );
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       <div className="grid grid-cols-3 gap-2">
-        {tile("Group spending", stats.total)}
+        {tile("Group total", stats.total)}
         {tile("Your share", stats.myShare)}
         {tile("You paid", stats.iPaid)}
       </div>
@@ -529,15 +578,95 @@ function Totals({ g }: { g: GroupDetail }) {
         <>
           <CategoryDonutChart data={stats.categories} total={stats.total} currency={g.currency} />
           <MemberPaidVsShareChart rows={stats.members} currency={g.currency} meId={g.meId} />
-          <DailySpendChart series={stats.daily} currency={g.currency} />
-          <CurrencyExposureCard rows={stats.currencies} groupCurrency={g.currency} />
         </>
       ) : (
         <p className="rounded-2xl border border-dashed border-line p-6 text-center text-sm text-muted">
-          Add an expense to see category, member, daily, and currency charts.
+          Add an expense to see category and member spending charts.
         </p>
       )}
       <p className="text-xs text-muted">Payments between members aren&apos;t spending, so they&apos;re left out here.</p>
+    </div>
+  );
+}
+
+function TripTab({ g, onEditTrip }: { g: GroupDetail; onEditTrip: () => void }) {
+  const tripData = g.trip;
+  const stats = useMemo(() => {
+    const live = g.expenses.filter((e) => !e.deleted && e.kind === "expense");
+    return {
+      total: live.reduce((a, e) => a + e.amount, 0),
+      daily: dailySpending(g.expenses),
+      currencies: currencyBreakdown(g.expenses, g.currency),
+    };
+  }, [g]);
+  const activeMembers = g.members.filter((m) => !m.removed);
+  const tSummary = tripData ? tripSummary(tripData, g.expenses) : null;
+  const tDays = tripData ? Math.max(1, tripLength(tripData)) : 1;
+  const totalCents = tSummary?.total ?? stats.total;
+  const perPersonCents = Math.round(totalCents / Math.max(1, activeMembers.length));
+  const dailyAvgCents = tSummary?.perDay ?? (stats.daily.days.length ? stats.daily.averagePerDay : totalCents);
+  const tripFxRate = tripData
+    ? stats.currencies.find((c) => c.currency === tripData.currency)?.avgRate ?? null
+    : null;
+
+  function shareTripWrap() {
+    const msg = tripData
+      ? TripSummaryText(g)
+      : `✈️ ${g.name} Summary\nTotal: ${formatMoney(totalCents, g.currency)}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
+  }
+
+  return (
+    <div className="space-y-3.5">
+      <div className="rounded-2xl bg-ink p-4 text-white">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-white/70">TRIP OVERVIEW</p>
+        <p className="mt-0.5 truncate text-lg font-bold">✈️ {tripData?.destination ?? g.name}</p>
+        <p className="mt-0.5 text-xs text-white/70">
+          {tripData
+            ? `${tripData.start} to ${tripData.end} · ${tDays} days · ${activeMembers.length} friends`
+            : `${activeMembers.length} friends · All-time group`}
+        </p>
+
+        <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-white/15 pt-3">
+          <p className="truncate text-2xl font-bold tabular-nums text-white">{formatMoney(totalCents, g.currency)}</p>
+          {tripData && tripData.currency !== g.currency && tripFxRate !== null && (
+            <span className="shrink-0 rounded-full bg-good-soft px-2.5 py-1 font-mono text-[11px] font-bold text-good">
+              {formatRate(tripFxRate, tripData.currency, g.currency)}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div className="min-w-0 rounded-2xl border border-line bg-card p-3">
+          <p className="truncate text-xs text-muted">Per-person avg</p>
+          <p className="mt-1 truncate text-base font-bold tabular-nums">{formatMoney(perPersonCents, g.currency)}</p>
+        </div>
+        <div className="min-w-0 rounded-2xl border border-line bg-card p-3">
+          <p className="truncate text-xs text-muted">Daily avg</p>
+          <p className="mt-1 truncate text-base font-bold tabular-nums">{formatMoney(dailyAvgCents, g.currency)}</p>
+        </div>
+      </div>
+
+      <CurrencyExposureCard rows={stats.currencies} groupCurrency={g.currency} />
+      <DailySpendChart series={stats.daily} currency={g.currency} />
+
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={shareTripWrap}
+          className="min-h-12 flex-1 rounded-xl border border-line bg-card px-4 text-xs font-semibold text-ink active:scale-[.99]"
+        >
+          💬 Share Trip Wrap
+        </button>
+        <button
+          type="button"
+          onClick={onEditTrip}
+          className="min-h-12 rounded-xl border border-line bg-paper px-4 text-xs font-semibold text-ink active:scale-[.99]"
+        >
+          {tripData ? "Edit trip" : "Set up trip"}
+        </button>
+      </div>
     </div>
   );
 }
@@ -865,6 +994,15 @@ function Settings({ g, onClose, onChanged, onDeleted }: { g: GroupDetail; onClos
 
         {note && <p className="rounded-xl bg-good-soft p-3 text-sm text-good">{note}</p>}
         <ErrorNote text={error} />
+
+        {g.activity.length > 0 && (
+          <details className="rounded-2xl border border-line bg-card p-3 text-sm">
+            <summary className="cursor-pointer font-semibold">Group activity ({g.activity.length})</summary>
+            <div className="mt-3">
+              <ActivityList items={g.activity} />
+            </div>
+          </details>
+        )}
 
         <div className="flex flex-wrap gap-2 border-t border-line pt-4">
           <a href={`/api/tallyback/groups/${g.id}/export`} className={secondary}>

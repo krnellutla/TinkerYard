@@ -1,574 +1,258 @@
 # TallyBack (iOS & Android) — Mobile Architecture & Screen Design Plan
 
 > [!IMPORTANT]
-> **Focused Mobile Scope (`Bills` + `Split` Only):** Review Scout has been removed from the mobile app scope. The iOS and Android app is now 100% focused on **TallyBack**: auditing bills (`🧾 Bills`) and splitting costs with friends (`🤝 Split`), backed by TinkerYard's passwordless Passkey/OTP auth and RBAC ([`Auth/`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Auth)).
+> **Approved Mobile Scope (Split-First Default + Reversible Bills Flag):**
+> 1. **No Review Scout:** Review Scout is excluded from the mobile app. The app is 100% dedicated to **TallyBack**, backed by TinkerYard's passwordless Passkey/OTP auth and RBAC ([`Auth/`](../Auth)).
+> 2. **Split-First Shipping Mode (`ENABLE_BILL_SCAN = false`):** Mobile ships in **Split-First** mode with a **3-tab thumb-zone bottom bar (`🤝 Groups` | `👥 Friends` | `⚡ Activity`)**, emphasizing group expense splitting, multi-currency trips (`SGD ↔ THB`), itemized receipt allocation (with non-drinker `🍺` exclusion), and visual analytics.
+> 3. **Reversible `Bills` Module (`ENABLE_BILL_SCAN = true`):** All receipt-auditing & dispute flows (`Bills`) remain intact behind `ENABLE_BILL_SCAN`. Flipping the flag switches the shell to a compact **icon-only** 2-tab bar (Receipt / Split icons without text labels), an icon-only Split sub-nav bar, and an icon-only Camera FAB to maximize vertical reading space without rewriting backend or shared logic.
+> 4. **Isolated `mobile/` Build Folder:** The Expo SDK 53 app lives in a **separate top-level `mobile/` folder** with its own `package.json`, `tsconfig.json`, `app.json`, and `eas.json` so mobile builds never affect root Next.js web builds or Vercel deployments.
 >
-> **Core Principle Preserved ("AI Reads, Code Decides"):** 100% of TallyBack's deterministic arithmetic, tax-rule validation, placeholder verification, itemized receipt allocation, simplified debt resolution, and RBAC policy live in pure, zero-DOM TypeScript modules ([`checks.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/lib/checks.ts), [`message.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/lib/message.ts), [`split.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/split/lib/split.ts), [`balances.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/split/lib/balances.ts), [`fromBill.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/split/lib/fromBill.ts), [`policy.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Auth/src/policy.ts)). Our mobile app imports these exact files directly on-device so iOS, Android, and Web never drift by a single cent.
+> **Core Principle Preserved ("AI Reads, Code Decides"):** 100% of TallyBack's deterministic arithmetic, itemized receipt allocation, FX conversion, analytics aggregation, simplified debt resolution, bill tax validation, and RBAC policy live in pure, zero-DOM TypeScript modules ([`split.ts`](../Tallyback/src/split/lib/split.ts), [`balances.ts`](../Tallyback/src/split/lib/balances.ts), [`money.ts`](../Tallyback/src/split/lib/money.ts), [`analytics.ts`](../Tallyback/src/split/lib/analytics.ts), [`fromBill.ts`](../Tallyback/src/split/lib/fromBill.ts), [`checks.ts`](../Tallyback/src/lib/checks.ts), [`message.ts`](../Tallyback/src/lib/message.ts), [`policy.ts`](../Auth/src/policy.ts)). `mobile/` imports these exact files directly on-device so iOS, Android, and Web never drift by a single cent.
 
 ---
 
-## Part 1: Roundtable Discussion — Architect × Product Designer
+## Part 1: Product Decisions & Module Audit
 
-### 1. Why Removing Review Scout Makes the Mobile App Stronger
-- **Zero "Launcher" Friction**: Because the mobile app only serves TallyBack (`Bills` + `Split`), we eliminate the `/home` app-launcher screen (`Launcher.tsx`) and the multi-app switcher bar (`AppNav.tsx`) completely. Opening the app lands you straight into **`🧾 Bills`** (or **`🤝 Split`** if opened from a group link/notification).
-- **Ultra-Clean 2-Tab Navigation (`🧾 Bills` | `🤝 Split`)**:
-  - On the web app, mobile users had a bottom app bar (`Home | TallyBack | Review Scout`) *plus* a top `Bills | Split with friends` tab bar inside TallyBack.
-  - Now, **`🧾 Bills`** and **`🤝 Split`** become the **two primary bottom tabs** in the thumb zone, while your **Account / Passkeys / Admin** menu sits cleanly in the top-right avatar button (`AccountSheet`).
-- **Dedicated Receipt Share Extension**: Sharing an image or PDF from WhatsApp, Mail, or Files to the app no longer needs to guess which app you want—it immediately offers **"Audit this bill"** or **"Split with a group"**.
-
-### 2. Audit of Existing Modules in Scope
-| Module | Current Web/PWA Implementation | Native Mobile Upgrade |
+### 1. Locked Design Decisions
+| Decision | Choice | Rationale |
 | :--- | :--- | :--- |
-| **Auth & Access** ([`Auth/src/auth.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Auth/src/auth.ts), [`SignIn.tsx`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Auth/src/ui/SignIn.tsx), [`Passkeys.tsx`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Auth/src/ui/Passkeys.tsx)) | `better-auth` v1.7.10 with 6-digit Email OTP, Magic Link, and WebAuthn Passkeys (`@better-auth/passkey`) + `can(access, { type: "app:use", app: "tallyback" })`. | Native iOS Passkeys (`ASAuthorizationController` + Associated Domains) and Android `CredentialManager` (`assetlinks.json`), plus 30-day session token in `expo-secure-store` (Keychain / Keystore). |
-| **Bills (Audit & Dispute)** ([`Tallyback/src/ui/Home.tsx`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/ui/Home.tsx), [`checks.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/lib/checks.ts), [`message.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/lib/message.ts)) | HTML file input, canvas shrink ([`upload.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/ui/upload.ts)), bounding-box overlay (`box_2d`), live `runChecks()` as user edits `Promise`, `↺` price history ([`history.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/lib/history.ts)), WhatsApp `wa.me` deep link. | Native document camera with receipt edge detection & auto-crop, pinch-to-zoom interactive receipt canvas with haptic feedback on flagged boxes, and offline SQLite cache for `My bills`. |
-| **Split with Friends** ([`Dashboard.tsx`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/split/ui/Dashboard.tsx), [`GroupView.tsx`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/split/ui/GroupView.tsx), [`EntryForms.tsx`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/split/ui/EntryForms.tsx)) | Groups, Friends, Activity; 5 split modes including `🧾 By receipt items` (`allocateItemized`); **Audit Shield** Verified-vs-Printed toggle (`fromBill.ts`); Simplify Debts; 1-tap WhatsApp tally; CSV export. | Native gesture-driven bottom sheets (`92%` detent), thumb-zone floating `Scan receipt` + `+` buttons, push notifications for group activity, and native share sheet for CSV/WhatsApp. |
+| **Primary Navigation (Default)** | **3-Tab Split-First Bar** (`🤝 Groups` \| `👥 Friends` \| `⚡ Activity`) | Matches `ENABLE_BILL_SCAN = false`. Eliminates both the TinkerYard app launcher and redundant nested segmented controls on the home screen. |
+| **Flagged Navigation (`ENABLE_BILL_SCAN = true`)** | **Icon-Only 2-Tab Bar** (Receipt \| Split icons) + compact icon-only Split sub-nav & Camera FAB | Eliminates redundant text labels when both modules are active so bills, balances, and groups keep maximum reading space. |
+| **Group Analytics Split** | **Dedicated `Trip` Tab (`C6`)** separate from **`Totals` (`C5`)** | `Totals` focuses on **spending & member fairness** (KPI tiles, Category Donut Ring, Paid vs. Fair Share). `Trip` focuses on **time & FX** (Trip banner, Daily & Cumulative Spend, SGD vs. THB Currency Exposure). |
+| **Account & Admin** | **Top-Right `(K)` Avatar** → Native `AccountSheet` | Keeps bottom tabs clean while giving 1-tap access to Passkeys, Sign Out, and (for admins) the People dashboard. |
+| **Mobile Codebase Isolation** | **Separate `mobile/` Folder** | Keeps React Native / Expo dependencies, Metro config, and EAS build artifacts completely decoupled from the Next.js App Router web app. |
+
+### 2. Audit of Existing Web Modules → Native Mobile Upgrades
+| Module | Current Web/PWA Implementation | Native Mobile Upgrade (`mobile/`) |
+| :--- | :--- | :--- |
+| **Auth & Access** ([`Auth/src/auth.ts`](../Auth/src/auth.ts), [`SignIn.tsx`](../Auth/src/ui/SignIn.tsx), [`Passkeys.tsx`](../Auth/src/ui/Passkeys.tsx)) | `better-auth` v1.7.10 with 6-digit Email OTP, Magic Link, WebAuthn Passkeys (`@better-auth/passkey`), and `can(access, { type: "app:use", app: "tallyback" })`. | Native iOS Passkeys (`ASAuthorizationController` + Associated Domains) and Android `CredentialManager` (`assetlinks.json`), plus 30-day session token in `expo-secure-store` (Keychain / Keystore). |
+| **Split with Friends (Primary)** ([`Dashboard.tsx`](../Tallyback/src/split/ui/Dashboard.tsx), [`GroupView.tsx`](../Tallyback/src/split/ui/GroupView.tsx), [`EntryForms.tsx`](../Tallyback/src/split/ui/EntryForms.tsx), [`Trip.tsx`](../Tallyback/src/split/ui/Trip.tsx)) | Groups, Friends, Activity; 5 split modes (`equal`, `exact`, `percent`, `shares`, `itemized` + `🍺` non-drinker exclusion); multi-currency (`SGD ↔ THB` FX); multi-payer expenses; 1-tap Bangkok Demo (`POST /api/tallyback/demo`); SVG/photo `ReceiptViewer`; Simplify Debts; 1-tap WhatsApp tally; CSV export. | 3-tab bottom bar (`Groups \| Friends \| Activity`), gesture-driven `92%` detent bottom sheets, thumb-zone `+` icon-only primary FAB, pinch-to-zoom receipt viewer, push notifications for group activity, and native OS share sheet for WhatsApp/CSV. |
+| **Analytics & Charts** ([`analytics.ts`](../Tallyback/src/split/lib/analytics.ts), [`Charts.tsx`](../Tallyback/src/split/ui/Charts.tsx)) | 4 zero-dependency SVG charts (`CategoryDonutChart`, `MemberPaidVsShareChart`, `DailySpendChart`, `CurrencyExposureCard`) fed by pure `analytics.ts` helpers. | Imports `analytics.ts` directly on-device and renders identical zero-dependency charts via `react-native-svg` across **`Totals` (`C5`)** and **`Trip` (`C6`)**. |
+| **Bills Audit & Dispute (Flagged)** ([`Home.tsx`](../Tallyback/src/ui/Home.tsx), [`checks.ts`](../Tallyback/src/lib/checks.ts), [`message.ts`](../Tallyback/src/lib/message.ts)) | Dormant behind `ENABLE_BILL_SCAN = false`: receipt upload, bounding-box overlay (`box_2d`), live `runChecks()`, price history (`↺`), Audit Shield verified-vs-printed toggle, WhatsApp dispute message. | Deferred until `ENABLE_BILL_SCAN = true`; adds native document camera with auto-crop, haptic feedback on flagged bounding boxes, and OS Share Extension. |
 
 ---
 
-## Part 2: Principal Mobile Architect's Plan
+## Part 2: Principal Mobile Architect's Plan (`mobile/` Separate Folder)
 
-### 1. Recommended Stack: **React Native (Expo SDK 53 + Expo Router)**
-- **100% Direct Reuse of TallyBack's Deterministic Engines**: Both iOS and Android import [`Tallyback/src/lib/checks.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/lib/checks.ts), [`Tallyback/src/lib/message.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/lib/message.ts), [`Tallyback/src/lib/taxRules.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/lib/taxRules.ts), [`Tallyback/src/split/lib/split.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/split/lib/split.ts), [`Tallyback/src/split/lib/balances.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/split/lib/balances.ts), [`Tallyback/src/split/lib/fromBill.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Tallyback/src/split/lib/fromBill.ts), and [`Auth/src/policy.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Auth/src/policy.ts) directly without rewriting a single line of math.
-- **Zero Impact on Existing Next.js Deployment**: The mobile app lives in a self-contained `mobile/` directory (or workspace) and talks to your existing Next.js API routes (`/api/auth/*`, `/api/access`, `/api/admin/people`, and `/api/tallyback/*`) on `tinkeryard.dev`.
+### 1. Dedicated `mobile/` Directory Structure
+All React Native / Expo tooling is strictly isolated inside a dedicated **`mobile/`** folder at the repository root. Root `package.json`, `next.config.*`, and Vercel web builds do **not** install or compile anything inside `mobile/`.
+
+```text
+TinkerYard/
+├── app/                     # Next.js 15 Web App & API routes (untouched by mobile builds)
+├── Auth/                    # Shared pure TS policy/RBAC (policy.ts, owner.ts)
+├── Tallyback/               # Shared pure TS financial/split/analytics/check engines
+├── docs/                    # Documentation Bible (including this plan)
+└── mobile/                  # <-- SEPARATE MOBILE BUILD FOLDER (Expo SDK 53)
+    ├── app.json             # iOS bundleId, Android package, Associated Domains, Deep Links
+    ├── eas.json             # EAS Build profiles (development, preview, production)
+    ├── metro.config.js      # watchFolders: ['../Tallyback/src', '../Auth/src']
+    ├── package.json         # Isolated Expo / RN / NativeWind / react-native-svg deps
+    ├── tsconfig.json        # Path aliases: @tallyback/* -> ../Tallyback/src/*, @signin/* -> ../Auth/src/*
+    ├── tailwind.config.js   # Warm Paper & Ink tokens synced with app/globals.css
+    ├── src/
+    │   ├── config/
+    │   │   ├── flags.ts     # ENABLE_BILL_SCAN = false (mirrors Tallyback/src/ui/Home.tsx)
+    │   │   └── api.ts       # HTTPS client + expo-secure-store session bearer/cookie adapter
+    │   ├── storage/
+    │   │   └── cache.ts     # Offline SQLite + MMKV read cache for groups/expenses/receipts
+    │   └── components/
+    │       ├── Charts.tsx   # react-native-svg ports of the 4 charts using @tallyback/split/lib/analytics
+    │       ├── ReceiptModal.tsx
+    │       └── AccountSheet.tsx
+    └── app/                 # Expo Router file-based navigation
+        ├── _layout.tsx      # Auth gate + Warm Paper/Dark Ink theme provider
+        ├── sign-in.tsx      # A1/A2: Passkey + 6-digit Email OTP
+        ├── (tabs)/
+        │   ├── _layout.tsx  # 3-tab Split-First bar (or 2-tab Bills|Split when ENABLE_BILL_SCAN=true)
+        │   ├── index.tsx    # C1: Groups (Hero balance + Groups list + 1-tap Bangkok Demo)
+        │   ├── friends.tsx  # C1b: Cross-group friend standings
+        │   ├── activity.tsx # C1c: Global group activity feed
+        │   └── bills.tsx    # B1: Registered only when ENABLE_BILL_SCAN = true
+        ├── group/
+        │   └── [id].tsx     # C2/C4/C5/C6: Group Detail (Expenses | Balances | Totals | Trip)
+        └── admin.tsx        # A5: Admin People dashboard (Admins only)
+```
+
+### 2. Shared Core & Backend Integration Architecture
 
 ```mermaid
 flowchart TD
-    subgraph Shared["Zero-DOM Pure TypeScript Core (100% Shared)"]
-        P["@signin/policy.ts + owner.ts"]
-        C["@tallyback/lib/{checks,message,money,taxRules,history,types}.ts"]
-        S["@tallyback/split/lib/{split,balances,fromBill,money,types}.ts"]
+    subgraph Shared["Zero-DOM Pure TypeScript Core (Imported Directly by mobile/)"]
+        P["@signin/{policy,owner}.ts"]
+        S["@tallyback/split/lib/{split,balances,money,analytics,fromBill,demoData,types}.ts"]
+        C["@tallyback/lib/{checks,message,money,taxRules,history,types}.ts (Flagged)"]
     end
 
     subgraph Backend["Existing Next.js 15 Backend (tinkeryard.dev)"]
-        API_Auth["/api/auth/* + /api/access + /api/admin/people"]
-        API_Bills["/api/tallyback/{scan,check,message,sent,bills}"]
-        API_Split["/api/tallyback/{groups,activity}"]
+        API_Auth["/api/auth/* · /api/access · /api/admin/people"]
+        API_Split["/api/tallyback/{groups,activity,demo}"]
+        API_Bills["/api/tallyback/{scan,check,message,sent,bills} (Flagged)"]
     end
 
-    subgraph Mobile["TallyBack Mobile App (iOS & Android via Expo)"]
-        Tab_Bills["🧾 Bills Tab\n(Scan, Audit, Dispute, My Bills)"]
-        Tab_Split["🤝 Split Tab\n(Groups, Friends, Activity, Settle)"]
-        Sheet_Acct["👤 Account & Passkeys Sheet\n(+ Admin Sheet for Admins)"]
+    subgraph Mobile["Separate mobile/ Folder (iOS & Android via Expo SDK 53)"]
+        Tabs["3-Tab Split-First Shell\n🤝 Groups · 👥 Friends · ⚡ Activity"]
+        Group["Group Detail Stack\nExpenses · Balances · Totals · Trip"]
+        Sheet_Acct["👤 Account & Passkeys Sheet\n(+ Admin Screen for Admins)"]
+        Bills["🧾 Bills Module\n(Mounted when ENABLE_BILL_SCAN = true)"]
         SQLite["Offline Cache (expo-sqlite + MMKV)"]
     end
 
-    Shared --> Tab_Bills
-    Shared --> Tab_Split
+    Shared --> Tabs
+    Shared --> Group
     Shared --> Sheet_Acct
-    Tab_Bills -->|"billToDraft() handoff"| Tab_Split
+    Shared -.->|"ENABLE_BILL_SCAN = true"| Bills
     Mobile <-->|"HTTPS + SecureStore Session"| Backend
     Mobile <--> SQLite
 ```
 
-### 2. Mobile Auth, Passkeys & Deep Linking
+### 3. Mobile Auth, Passkeys & Deep Linking
 - **Passkeys (`react-native-passkeys` + `@better-auth/passkey`)**:
-  - Uses `rpID: "tinkeryard.dev"` from [`Auth/src/site.ts`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Auth/src/site.ts).
+  - Uses `rpID: "tinkeryard.dev"` from [`Auth/src/site.ts`](../Auth/src/site.ts).
   - **iOS**: `https://tinkeryard.dev/.well-known/apple-app-site-association` enables iCloud Keychain Passkeys (Face ID / Touch ID) shared seamlessly between Safari and the native iOS app.
   - **Android**: `https://tinkeryard.dev/.well-known/assetlinks.json` enables Google Password Manager Passkeys via Android `CredentialManager`.
 - **Deep Links / Universal Links**:
-  - `https://tinkeryard.dev/tallyback?tab=split&g=<groupId>` opens the native app directly to that Split Group (`GroupDetailScreen`).
-  - `https://tinkeryard.dev/tallyback` opens the **`🧾 Bills`** tab.
+  - `https://tinkeryard.dev/tallyback?tab=split&g=<groupId>` opens directly to `group/[id]` (`GroupDetailScreen`).
+  - `https://tinkeryard.dev/tallyback` opens the **`🤝 Groups`** home tab (or **`🧾 Bills`** if `ENABLE_BILL_SCAN = true`).
 
 ---
 
 ## Part 3: Navigation Architecture & Design System
 
-### 1. Flattened 2-Tab Navigation Hierarchy
-By removing Review Scout and the multi-app launcher, the entire app uses a clean **2-tab bottom bar** with native full-screen stack pushes:
+### 1. Split-First 3-Tab Navigation Hierarchy
 
 ```mermaid
 flowchart LR
-    Auth["🔐 Auth Gate\nPasskey / Email OTP"] --> Shell
+    Auth["🔐 Auth Gate\nPasskey / 6-Digit Email OTP"] --> Shell
 
-    subgraph Shell["Main App Shell (2 Bottom Tabs + Top Avatar)"]
-        T1["🧾 Tab 1: Bills\n(Check a Bill + My Bills)"]
-        T2["🤝 Tab 2: Split\n(Groups · Friends · Activity)"]
+    subgraph Shell["Main App Shell — Split-First (3 Bottom Tabs + Top Avatar)"]
+        T1["🤝 Tab 1: Groups\n(Hero Balance + Groups + 1-Tap Bangkok Demo)"]
+        T2["👥 Tab 2: Friends\n(Cross-Group Net Standings)"]
+        T3["⚡ Tab 3: Activity\n(Recent Expenses & Payments)"]
         Avatar["👤 Top-Right Avatar\n(Passkeys, Sign Out, Admin)"]
     end
 
-    T1 --> Cam["📷 Native Receipt Scanner"]
-    Cam --> Rev["🔍 Bill Review & Audit\n(Push Screen)"]
-    Rev -->|"✉️ Write message"| Msg["💬 Dispute Message Sheet"]
-    Rev -->|"🤝 Split verified bill"| Exp["➕ Add Expense Sheet\n(Audit Shield Pre-filled)"]
+    T1 --> Grp["🏝️ Group Detail Screen\n(Push Stack — Hides Bottom Tabs)"]
+    Grp --> Sub1["📋 Expenses\n(+ Add Expense FAB)"]
+    Grp --> Sub2["⚖️ Balances\n(Simplify + WA Tally)"]
+    Grp --> Sub3["🍩 Totals\n(KPIs + Donut + Paid vs Share)"]
+    Grp --> Sub4["✈️ Trip\n(Daily Spend + SGD/THB Exposure)"]
 
-    T2 --> Grp["👥 Group Detail Screen\n(Push Screen)"]
-    Grp --> Exp
-    Grp --> Pay["💸 Settle Up Sheet"]
-    Grp --> Det["📄 Expense Detail Sheet\n+ Full-Screen Receipt Zoom"]
+    Sub1 --> Exp["➕ Add/Edit Expense Sheet\n(92% Detent · Itemized + 🍺 + FX)"]
+    Exp --> Rcpt["🧾 Full-Screen Receipt Viewer\n(Pinch-to-Zoom SVG / Photo)"]
+    Sub2 --> Pay["💸 Settle Up Sheet\n(PayNow / Payment Ref)"]
 ```
 
-- **Why a 2-Tab Bottom Bar Works Best Here**:
-  - **Thumb Ergonomics**: Switching between **`🧾 Bills`** and **`🤝 Split`** is a single thumb tap at the bottom of the screen.
-  - **No Nested Tab Bar Clutter**:
-    - On the **`🧾 Bills`** tab, the top hero actions (`Take a photo`, `Upload photo or PDF`) sit directly above the **`My bills`** list—no need to toggle between a "New bill" screen and a "My bills" screen.
-    - On the **`🤝 Split`** tab, only one segmented control (`Groups | Friends | Activity`) appears under the hero balance card.
-    - When opening a **Bill Review** or a **Split Group**, the screen pushes onto the native stack (hiding the bottom 2-tab bar) so sticky bottom action bars (`Write message / Split bill` or `+ / Scan receipt` FABs) never collide with the tab bar.
+- **Why a 3-Tab Split-First Bottom Bar Works Best Today**:
+  - **Zero Redundant Tabs**: `Groups`, `Friends`, and `Activity` live directly in the thumb zone, freeing vertical space above the fold for the hero net balance card and group cards.
+  - **Dedicated `Trip` Sub-Tab Inside Groups**: Splitting analytics into **`Totals`** (category & member fairness) and **`Trip`** (daily timeline & multi-currency `SGD ↔ THB` FX exposure) keeps each view scannable on a `375pt` phone screen without infinite scrolling.
+  - **Clean Stack Push**: Opening a group pushes onto the native stack and hides the bottom tab bar so the floating `+` icon FAB never collides with navigation tabs.
 
 ### 2. Design Tokens ("Warm Paper & Ink")
-Preserved directly from [`app/globals.css`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/app/globals.css):
+Synced directly from [`app/globals.css`](../app/globals.css):
 
 | Token | Light Mode (Default) | Dark Mode (Adaptive) | Usage |
 | :--- | :--- | :--- | :--- |
 | `paper` | `#F6F4EF` | `#121110` | App canvas background |
-| `card` | `#FFFFFF` | `#1C1B19` | Cards, inputs, list rows |
+| `card` | `#FFFFFF` | `#1C1B19` | Cards, inputs, list rows, bottom sheets |
 | `ink` | `#1C1B19` | `#F6F4EF` | Primary text, primary buttons, hero balance cards (`#1C1B19` surface) |
-| `muted` | `#6B675F` | `#9E998E` | Secondary text, dates, explanations |
+| `muted` | `#6B675F` | `#9E998E` | Secondary text, dates, FX subtitles |
 | `line` | `#E4E0D6` | `#2E2C28` | `1px` borders and dividers |
-| `bad` / `bad-soft` | `#C2410C` / `#FFF1E8` | `#FB923C` / `#33160A` | Disputed charges (`wrong`), "you owe", pulsing receipt boxes |
-| `warn` / `warn-soft` | `#A16207` / `#FDF6DC` | `#FACC15` / `#2E2006` | Unexplained charges (`unexplained`), price increases (`↺`), notes |
-| `good` / `good-soft` | `#15803D` / `#EAF7EE` | `#4ADE80` / `#0B2916` | "Every line checks out", "you are owed", verified badges |
-| `wa` | `#25D366` | `#22C55E` | WhatsApp dispute & settlement share buttons |
+| `bad` / `bad-soft` | `#C2410C` / `#FFF1E8` | `#FB923C` / `#33160A` | "You owe", excluded badges, flagged bill boxes |
+| `warn` / `warn-soft` | `#A16207` / `#FDF6DC` | `#FACC15` / `#2E2006` | Drinker/alcohol highlights, Fair Share bars, notes |
+| `good` / `good-soft` | `#15803D` / `#EAF7EE` | `#4ADE80` / `#0B2916` | "Gets back", FX conversion pill, Paid bars, verified badges |
+| `wa` | `#25D366` | `#22C55E` | WhatsApp settlement & dispute share buttons |
 
 ---
 
-## Part 4: Complete Mobile Screen Specifications (18 Screens)
+## Part 4: Complete Mobile Screen Specifications
 
 ### Module A: Onboarding, Auth & Account (5 Screens)
-
-````carousel
-```text
-┌──────────────────────────────────────┐
-│ 9:41                        📶 🔋   │
-│                                      │
-│  🧾 TallyBack                        │
-│  Check every bill. Split with        │
-│  friends.                            │
-│                                      │
-│  ┌────────────────────────────────┐  │
-│  │  Sign in                       │  │
-│  │  No passwords: a passkey on    │  │
-│  │  your phone, or an email code. │  │
-│  │                                │  │
-│  │  ┌──────────────────────────┐  │  │
-│  │  │ 🔑 Sign in with Passkey  │  │  │
-│  │  └──────────────────────────┘  │  │
-│  │  ┌──────────────────────────┐  │  │
-│  │  │  Use an email code       │  │  │
-│  │  └──────────────────────────┘  │  │
-│  └────────────────────────────────┘  │
-│                                      │
-│     Invite-only: your email must     │
-│          be on the list.             │
-│               ════════               │
-└──────────────────────────────────────┘
-  Screen A1: Sign-In Wall (Passkey First)
-```
-<!-- slide -->
-```text
-┌──────────────────────────────────────┐
-│ 9:41                        📶 🔋   │
-│  ← Back                              │
-│                                      │
-│  Check your email                    │
-│  Enter the 6-digit code sent to      │
-│  krishna@tinkeryard.dev              │
-│  ⏱ Expires in 09:42                 │
-│                                      │
-│  ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐
-│  │ 4  │ │ 8  │ │ 2  │ │ 9  │ │ 1  │ │ •  │
-│  └────┘ └────┘ ┌────┘ └────┘ └────┘ └────┘
-│                                      │
-│  ┌────────────────────────────────┐  │
-│  │           Continue             │  │
-│  └────────────────────────────────┘  │
-│  Start over        Send a new code   │
-├──────────────────────────────────────┤
-│  From Mail: "482910" (Tap to fill)   │
-├──────────────────────────────────────┤
-│   1       2       3                  │
-│   4       5       6                  │
-│   7       8       9                  │
-│           0       ⌫                  │
-└──────────────────────────────────────┘
-  Screen A2: Email + 6-Digit OTP Entry
-```
-<!-- slide -->
-```text
-┌──────────────────────────────────────┐
-│ 9:41                        📶 🔋   │
-│  (Dimmed Bills Home Background)      │
-│                                      │
-├──────────────────────────────────────┤
-│                 ────                 │
-│  🔑 Skip the email next time         │
-│                                      │
-│  Add a passkey for this iPhone so    │
-│  you can sign in with Face ID in     │
-│  one tap.                            │
-│                                      │
-│  ┌────────────────────────────────┐  │
-│  │   Add passkey with Face ID     │  │
-│  └────────────────────────────────┘  │
-│            Not right now             │
-│               ════════               │
-└──────────────────────────────────────┘
-  Screen A3: Post-Login Passkey Sheet
-```
-<!-- slide -->
-```text
-┌──────────────────────────────────────┐
-│                 ────                 │
-│  Account                         ✕   │
-├──────────────────────────────────────┤
-│  ( K )  krishna@tinkeryard.dev       │
-│         Admin · Active               │
-│                                      │
-│  PASSKEYS                            │
-│  ┌────────────────────────────────┐  │
-│  │ 🔑 iPhone 17 Pro · Added 2 Nov │  │
-│  │                         Remove │  │
-│  ├────────────────────────────────┤  │
-│  │ + Add a passkey for this phone │  │
-│  └────────────────────────────────┘  │
-│                                      │
-│  ┌────────────────────────────────┐  │
-│  │ 🛡️ Admin dashboard (People)  › │  │
-│  └────────────────────────────────┘  │
-│  ┌────────────────────────────────┐  │
-│  │           Sign out             │  │
-│  └────────────────────────────────┘  │
-│               ════════               │
-└──────────────────────────────────────┘
-  Screen A4: Account & Passkeys Sheet
-```
-````
-
-1. **A1. Sign-In Wall (`SignInWallScreen`)**: Checks `deviceHasPasskey()`. Offers 1-tap `Sign in with Passkey` (Face ID / Touch ID / Android Biometric) or `Use an email code`. Also handles `Access Paused / Not on Invite List` states from [`Gate.tsx`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Auth/src/ui/Gate.tsx).
-2. **A2. Email & 6-Digit OTP Screen (`OtpVerifyScreen`)**: Persists progress for 10 minutes across app backgrounding; supports native iOS/Android OTP keyboard autofill and magic link fallback.
-3. **A3. Post-Login Passkey Prompt Sheet (`PasskeyPromptSheet`)**: Appears automatically after email OTP sign-in if this device has no passkey registered yet.
-4. **A4. Account & Passkeys Sheet (`AccountSheet`)**: Opened by tapping the top-right `(K)` avatar on either tab. Displays signed-in email, role badge, registered passkeys (`PasskeyList`), `Sign out`, and (for Admins) the **`🛡️ Admin dashboard`** button.
-5. **A5. Admin Dashboard Screen (`AdminScreen`, Admins Only)**: Push screen from `AccountSheet` with the 4 KPI tiles (`People`, `Active admins`, `Signed up`, `Suspended`), `+ Add someone`, searchable People list with role/status toggles, and `Change log` ([`Admin.tsx`](file:///Users/krishnanellutla/Documents/GitHub/TinkerYard/Auth/src/ui/Admin.tsx)).
+1. **A1. Sign-In Wall (`SignInWallScreen`)**: Checks `deviceHasPasskey()`. Offers 1-tap **`🔑 Sign in with Face ID Passkey`** (or Android Biometric) and **`Use an email code`**. Handles `Access Paused / Not on Invite List` states from [`Gate.tsx`](../Auth/src/ui/Gate.tsx). Signs straight into `Groups` (`C1`).
+2. **A2. Email & 6-Digit OTP Screen (`OtpVerifyScreen`)**: Persists countdown (`10 min`) across backgrounding; supports native iOS/Android OTP keyboard autofill and magic link fallback.
+3. **A3. Post-Login Passkey Prompt Sheet (`PasskeyPromptSheet`)**: Automatically prompts after email OTP sign-in when this device has no passkey registered.
+4. **A4. Account & Passkeys Sheet (`AccountSheet`)**: Opened via the top-right `(K)` avatar. Displays email, role badge, registered passkeys (`Add` / `Remove`), **`🛡️ Admin dashboard`** (admins only), and **`Sign out`**.
+5. **A5. Admin Dashboard Screen (`AdminScreen`, Admins Only)**: Push screen from `AccountSheet` with 4 KPI tiles (`People`, `Active admins`, `Signed up`, `Suspended`), `+ Add someone`, searchable People list with role/status toggles, and `Change log` ([`Admin.tsx`](../Auth/src/ui/Admin.tsx)).
 
 ---
 
-### Module B: Tab 1 — `🧾 Bills` (Bill Audit & Dispute Flow, 5 Screens)
+### Module C (Primary): Split with Friends (9 Screens)
 
-````carousel
-```text
-┌──────────────────────────────────────┐
-│ 9:41                        📶 🔋   │
-│ 🧾 TallyBack                    (K)  │
-│                                      │
-│ A bill you don't trust, turned into  │
-│ one message worth sending.           │
-│                                      │
-│ ┌──────────────────────────────────┐ │
-│ │  📷  Take a photo of the bill    │ │
-│ └──────────────────────────────────┘ │
-│ ┌──────────────────────────────────┐ │
-│ │  📄  Upload photo or PDF         │ │
-│ └──────────────────────────────────┘ │
-│     Try a sample receipt →           │
-│                                      │
-│ ──────────────────────────────────── │
-│ MY BILLS         Disputed: S$42.10   │
-│                                      │
-│ ┌──────────────────────────────────┐ │
-│ │ FairPrice Finest         S$56.95 │ │
-│ │ 18 Oct 2026 · Groceries          │ │
-│ │ [Doesn't add up]  S$2.73 at stake│ │
-│ └──────────────────────────────────┘ │
-│ ┌──────────────────────────────────┐ │
-│ │ Airtel Broadband         ₹1,414  │ │
-│ │ 12 Oct 2026 · Telecom            │ │
-│ │ [Message sent ✓]  2 words changed│ │
-│ └──────────────────────────────────┘ │
-├──────────────────────────────────────┤
-│       [ 🧾 Bills ]      🤝 Split     │
-└──────────────────────────────────────┘
-  Screen B1: Bills Tab (Scan + My Bills)
-```
-<!-- slide -->
-```text
-┌──────────────────────────────────────┐
-│  ✕                         ⚡ Auto   │
-│                                      │
-│   ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐   │
-│   │  FAIRPRICE FINEST           │   │
-│   │  18 Oct 2026                │   │
-│   │  ─────────────────────────  │   │
-│   │  Strawberries     S$ 8.90   │   │
-│   │  Organic Milk     S$ 6.40   │   │
-│   │  ═══[Green laser sweep]═══  │   │
-│   │  Subtotal         S$51.77   │   │
-│   │  GST 9%           S$ 5.18   │   │
-│   │  TOTAL            S$56.95   │   │
-│   └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘   │
-│     Reading every line…              │
-│                                      │
-│  ┌──────┐      ╔══════╗     ┌──────┐ │
-│  │ 📄   │      ║  ⚪  ║     │ Auto │ │
-│  │Files │      ╚══════╝     │ Crop │ │
-│  └──────┘                   └──────┘ │
-│               ════════               │
-└──────────────────────────────────────┘
-  Screen B2: Native Receipt Camera & Scan
-```
-<!-- slide -->
-```text
-┌──────────────────────────────────────┐
-│ ← Bills   FairPrice Finest   S$56.95 │
-├──────────────────────────────────────┤
-│ ┌──────────────────────────────────┐ │
-│ │ [Receipt Photo - Pinch to Zoom]  │ │
-│ │   ...                            │ │
-│ │  ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓  │ │
-│ │  ┃ GST 9%              S$5.18 ┃  │ │
-│ │  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛  │ │
-│ │   (Pulsing #C2410C bounding box) │ │
-│ └──────────────────────────────────┘ │
-│ ┌──────────────────────────────────┐ │
-│ │ ⚠️ DOESN'T ADD UP   (bg-bad-soft)│ │
-│ │ Tax was added on top of prices   │ │
-│ │ that already included it         │ │
-│ │ 9% of S$51.77 = S$4.66 ≠ S$5.18  │ │
-│ │ You could get back S$2.73        │ │
-│ └──────────────────────────────────┘ │
-│ ┌──────────────────────────────────┐ │
-│ │ 🤝 What were you promised?    ⌄  │ │
-│ │ Expected: [ 54.22 ]  Tax incl: ● │ │
-│ └──────────────────────────────────┘ │
-│ EVERY LINE (Tap to flag or edit)     │
-│ ┌──────────────────────────────────┐ │
-│ │ Carrots 0.88kg            S$2.46 │ │
-│ │ ↺ Down 7% since 8 Oct (S$13.80)  │ │
-│ ├──────────────────────────────────┤ │
-│ │ Late Payment Fee          S$10.0 │ │
-│ │ [I don't recognise] [Should: $0] │ │
-│ └──────────────────────────────────┘ │
-│ ▸ Show all the maths (6 checks ✓)    │
-├──────────────────────────────────────┤
-│ [✉️ Write message] [🤝 Split S$54.22]│
-└──────────────────────────────────────┘
-  Screen B3: Interactive Bill Review
-```
-<!-- slide -->
-```text
-┌──────────────────────────────────────┐
-│                 ────                 │
-│  Your dispute message            ✕   │
-├──────────────────────────────────────┤
-│  Tone:  [ ● Polite ]  [ ○ Firm ]     │
-│  Note:  [ Paid on time via GIRO... ] │
-│                                      │
-│  ┌────────────────────────────────┐  │
-│  │ Hi FairPrice Finest team,      │  │
-│  │                                │  │
-│  │ My bill #8841 dated 18 Oct     │  │
-│  │ 2026 looks wrong: tax of       │  │
-│  │ S$5.18 was added on top...     │  │
-│  │                                │  │
-│  │ Could you please refund S$2.73 │  │
-│  │ and confirm?                   │  │
-│  └────────────────────────────────┘  │
-│  🔒 Every amount computed by code.   │
-│                                      │
-│  WhatsApp #: [ +65 9844 4327     ]   │
-│                                      │
-│  ┌────────────────────────────────┐  │
-│  │  💬 Send on WhatsApp (#25D366) │  │
-│  └────────────────────────────────┘  │
-│  [ Copy text ]  [ Sent another way ] │
-│               ════════               │
-└──────────────────────────────────────┘
-  Screen B4: Dispute Message Sheet
-```
-````
+1. **C1. Split Dashboard — `Groups` / `Friends` / `Activity` Tabs (`SplitDashboard`)**:
+   - **Top Header**: `🤝 TallyBack` + `"Split bills & trips fairly with friends."`, **`+ Group`** pill, and `(K)` Account avatar.
+   - **Hero Dark Card (`#1C1B19`)**: Overall standing (`You are owed` / `You owe`) in `36pt` tabular numerals with owed vs. owe breakdown.
+   - **`Groups` Tab**: Group cards displaying icon, member count, currency pair badge (`SGD ↔ THB` when trip/FX active), date range, receipt count (`🧾`), and your net standing. Includes the 1-tap **`✨ Load / Reset 5-friend Bangkok Demo (SGD ↔ THB)`** button (`POST /api/tallyback/demo`) in both empty and populated states.
+   - **`Friends` Tab**: Cross-group standing per friend with per-group breakdown.
+   - **`Activity` Tab**: Chronological feed of expenses, receipts, and PayNow/cash settlements across all groups.
+   - **Bottom Bar**: 3-tab thumb bar (`🤝 Groups | 👥 Friends | ⚡ Activity`).
 
-1. **B1. Bills Home & Unified My Bills Feed (`BillsTabScreen`)**:
-   - Top header: `🧾 TallyBack` + top-right `(K)` Account avatar.
-   - Hero section: **`📷 Take a photo of the bill`** (primary ink CTA), **`📄 Upload photo or PDF`** (secondary card CTA), and **`Try a sample receipt`**.
-   - Directly below: **`MY BILLS`** section with the green **`Disputed so far: S$42.10`** badge and cards for every scanned bill (`Message sent`, `Message drafted`, `Doesn't add up`, `Unexplained charge`, `Checks out`).
-2. **B2. Native Receipt Camera & Scanning State (`ReceiptCameraScreen`)**:
-   - Live receipt edge detection + auto perspective crop, flash toggle, and PDF/photo picker shortcut.
-   - Transitions smoothly into the `1.6s` green laser sweep (`animate-receipt-scan`) while `/api/tallyback/scan` extracts lines and bounding boxes.
-3. **B3. Interactive Bill Review (`BillReviewScreen`)**:
+2. **C2. Group Detail — `Expenses` Sub-Tab (`GroupDetailScreen`)**:
    - Push screen (hides bottom tab bar).
-   - **Pinch-to-Zoom Receipt Canvas** with tappable pulsing bounding boxes (`box_2d`) for `wrong` (`#C2410C`), `unexplained`/`info` (`#A16207`), or selected lines.
-   - **Verdict Card**: Shows `Doesn't add up`, `Unexplained charge`, or `Every line checks out` with monospace math proof and `You could get back {diff}`.
-   - **"What were you promised?" Card**: Live inputs for `Expected total`, `Did shelf/menu prices include tax? [Yes | No | Not sure]`, and `When did you pay your last bill?`. Updating any field re-runs `runChecks(ex, promise)` on-device immediately.
-   - **"Every line" List**: Shows quantity × unit price, plain-English explanation, and `↺` price history comparison (`history[i]`). Tapping a row expands `[I don't recognise this]` and `or should cost [0.00]`.
-   - **Collapsible "Show all the maths"**: Displays every deterministic check (`✓` / `✗` / `–`) and its formula.
-   - **Sticky Bottom Action Bar**:
-     - **`✉️ Write message`** (when a finding exists → opens B4).
-     - **`🤝 Split verified bill (S$54.22)`** (or `Split this bill` when all clear → runs `billToDraft()` and switches to the `🤝 Split` tab).
-4. **B4. Dispute Message Composer Sheet (`DisputeMessageSheet`)**:
-   - `Polite | Firm` segmented control + optional custom note → generates placeholder-verified message via `/api/tallyback/message`.
-   - Editable message body, WhatsApp phone number field (pre-filled from receipt), **`💬 Send on WhatsApp`**, **`Copy text`**, and **`I sent it another way`** (logging `wordsChanged`).
-5. **B5. OS Share Extension Modal (`ShareReceiptExtension`)**:
-   - When a user shares a PDF or photo from Mail, WhatsApp, or Files to TallyBack, a compact native sheet asks: **`🔍 Check this bill`** or **`🤝 Split with friends`**.
+   - **Header**: `← Groups`, group title (`🏝️ Bangkok Long Weekend 🇹🇭`), trip subtitle (`Nov 12–15 · 1 THB = 0.0385 SGD`), and `⋯` settings button.
+   - **4-Segment Sub-Bar**: **`Expenses`** | **`Balances`** | **`Totals`** | **`Trip`**.
+   - **Hero Balance Card**: Your net balance (`You owe S$50.74`), 5-member avatar stack (`YO`, `AI`, `LI`, `PR`, `KE`), and quick actions (`Pay Liam S$50.74`, `📊 Trip Analytics`).
+   - **Day-Grouped Feed**: Expenses grouped by date (`Sun, 15 Nov`, `Sat, 14 Nov`, etc.) showing category icon, `🧾` receipt indicator, payer summary (`You paid ฿5,350 · S$205.98` or `2 payers · ฿6,200 · S$238.70`), and your lent/borrowed delta.
+   - **Thumb-Zone FAB**: Compact **`+`** icon-only primary FAB (`48×48pt`) for unobstructed reading space (compact camera icon FAB appears beside it only when `ENABLE_BILL_SCAN = true`).
 
----
+3. **C3. Add / Edit Expense Sheet & Itemized Split (`ExpenseFormSheet`)**:
+   - Native bottom sheet (`92%` detent) with sticky **`Save · S$185.58 (฿4,820.35)`** footer above `.pb-safe`.
+   - **Hero Dual-Currency Input**: Large tabular amount (`THB 4,820.35`) with live FX conversion pill (`1 THB = 0.0385 SGD → S$185.58`).
+   - **Receipt Tile & Viewer**: Displays attached receipt thumbnail (`ReceiptTile` with `allowScan={ENABLE_BILL_SCAN}`) and **`🧾 View receipt`** button opening the full-screen pinch-to-zoom thermal receipt modal (supporting both SVG mock receipts and photo receipts).
+   - **Paid By**: Single payer or `More than one person` multi-payer exact split (e.g., *You S$138.70 + Priya S$100.00* at Let's Relax Spa).
+   - **5 Split Modes**:
+     - **`🧾 By receipt items (N)`**: Interactive member-chip assignment per line item, **`🍺` non-drinker exclusion** toggle (e.g., excluding Aisha from *Chang Draft Beer Tower* and *Bangkok Sunset Cocktails*), `"Load sample receipt items"` helper when starting from scratch, and automatic proportional distribution of `10% Service Charge` + `7% VAT` to the cent via `allocateItemized()`.
+     - **`Equally`**, **`Exact amounts`**, **`Percentages`**, **`Shares`**.
 
-### Module C: Tab 2 — `🤝 Split` (Split with Friends Flow, 8 Screens)
-
-````carousel
-```text
-┌──────────────────────────────────────┐
-│ 9:41                        📶 🔋   │
-│ 🤝 Split          [+ Group]     (K)  │
-│                                      │
-│ ┌──────────────────────────────────┐ │
-│ │ Overall                (bg-ink)  │ │
-│ │ You are owed S$128.40            │ │
-│ │ you owe S$14.00 · owed S$142.40  │ │
-│ └──────────────────────────────────┘ │
-│                                      │
-│  [   Groups   ]  Friends   Activity  │
-│                                      │
-│ ┌──────────────────────────────────┐ │
-│ │ 🏝️ Bali Trip             gets back│ │
-│ │ 4 members · SGD         S$142.40 │ │
-│ └──────────────────────────────────┘ │
-│ ┌──────────────────────────────────┐ │
-│ │ 🏠 Flat 12B               you owe │ │
-│ │ 3 members · SGD          S$14.00 │ │
-│ └──────────────────────────────────┘ │
-│ ┌──────────────────────────────────┐ │
-│ │ 💑 Dinner Club         settled up │ │
-│ │ 2 members · SGD                  │ │
-│ └──────────────────────────────────┘ │
-├──────────────────────────────────────┤
-│         🧾 Bills    [ 🤝 Split ]     │
-└──────────────────────────────────────┘
-  Screen C1: Split Tab Dashboard
-```
-<!-- slide -->
-```text
-┌──────────────────────────────────────┐
-│ ←  🏝️ Bali Trip                  ⋯  │
-│                                      │
-│ ┌──────────────────────────────────┐ │
-│ │ You are owed        (AK)(SM)(JL) │ │
-│ │ S$142.40                         │ │
-│ │ [Remind on WhatsApp] [Settle up] │ │
-│ └──────────────────────────────────┘ │
-│                                      │
-│  [Expenses] Balances Totals Activity │
-│                                      │
-│ TODAY                                │
-│ ┌──────────────────────────────────┐ │
-│ │ 🍽️ FairPrice Finest 🧾  you lent │ │
-│ │ You paid S$54.22         S$40.66 │ │
-│ ├──────────────────────────────────┤ │
-│ │ 🚕 Grab to Uluwatu   you borrowed│ │
-│ │ Sam paid S$28.00          S$7.00 │ │
-│ └──────────────────────────────────┘ │
-│ YESTERDAY                            │
-│ ┌──────────────────────────────────┐ │
-│ │ 💸 Alex paid You        received │ │
-│ │ Payment S$50.00          S$50.00 │ │
-│ └──────────────────────────────────┘ │
-│                  ┌────┐ ┌──────────┐ │
-│                  │ ＋ │ │ 📷 Scan  │ │
-│                  └────┘ └──────────┘ │
-└──────────────────────────────────────┘
-  Screen C2: Group Detail Screen
-```
-<!-- slide -->
-```text
-┌──────────────────────────────────────┐
-│                 ────                 │
-│  Split this bill                 ✕   │
-├──────────────────────────────────────┤
-│ ┌──────────────────────────────────┐ │
-│ │ [🧾] Filled in from the receipt  │ │
-│ │ 6 items · check amount & save    │ │
-│ └──────────────────────────────────┘ │
-│          SGD   54.22                 │
-│  [🍽️] [ FairPrice Finest         ]   │
-│                                      │
-│ ┌──────────────────────────────────┐ │
-│ │ 🛡️ TALLYBACK AUDIT SHIELD  −$2.73│ │
-│ │ Tax overcharge flagged           │ │
-│ │ [● Verified $54.22] [○ Printed]  │ │
-│ └──────────────────────────────────┘ │
-│ Paid by: [ You ▾ ]                   │
-│ Split: (🧾 By items (6)) (Equally) … │
-│ ┌──────────────────────────────────┐ │
-│ │ 2× Strawberries          S$17.80 │ │
-│ │ [● You] [● Sam] [○ Alex] [ All ] │ │
-│ ├──────────────────────────────────┤ │
-│ │ Organic Milk              S$6.40 │ │
-│ │ [○ You] [○ Sam] [● Alex] [ All ] │ │
-│ ├──────────────────────────────────┤ │
-│ │ +Proportional GST/Svc    +S$4.66 │ │
-│ │ You: S$10.12 · Sam: S$10.12 ...  │ │
-│ └──────────────────────────────────┘ │
-├──────────────────────────────────────┤
-│  [       Save · S$54.22           ]  │
-└──────────────────────────────────────┘
-  Screen C3: Add Expense + Audit Shield
-```
-<!-- slide -->
-```text
-┌──────────────────────────────────────┐
-│ ←  🏝️ Bali Trip                  ⋯  │
-│  Expenses [Balances] Totals Activity │
-├──────────────────────────────────────┤
-│ ┌──────────────────────────────────┐ │
-│ │ (YO) You        gets back $142.40│ │
-│ │ (SM) Sam            owes S$82.40 │ │
-│ │ (AK) Alex           owes S$60.00 │ │
-│ └──────────────────────────────────┘ │
-│                                      │
-│ Fewest payments     Simplify [✓]     │
-│ ┌──────────────────────────────────┐ │
-│ │ Sam owes You                     │ │
-│ │ S$82.40                 [Record] │ │
-│ ├──────────────────────────────────┤ │
-│ │ Alex owes You                    │ │
-│ │ S$60.00                 [Record] │ │
-│ └──────────────────────────────────┘ │
-│                                      │
-│ ┌──────────────────────────────────┐ │
-│ │ Send settlement summary   1-tap  │ │
-│ │ ┌──────────────────────────────┐ │ │
-│ │ │ 🧾 *Bali Trip* — TallyBack   │ │ │
-│ │ │ 1. *Sam* → *You*: S$82.40    │ │ │
-│ │ │ 2. *Alex* → *You*: S$60.00   │ │ │
-│ │ └──────────────────────────────┘ │ │
-│ │ [💬 Share tally on WhatsApp][Copy]│ │
-│ └──────────────────────────────────┘ │
-└──────────────────────────────────────┘
-  Screen C4: Group Balances & WA Tally
-```
-````
-
-1. **C1. Split Dashboard (`SplitTabScreen`)**:
-   - Top header: `🤝 Split`, `+ Group` pill button, and `(K)` Account avatar.
-   - If arriving from **"Split verified bill"** (`draft != null`), shows the handoff banner at the very top: *"Split 'FairPrice Finest' (S$54.22) · −S$2.73 disputed excluded — Pick the group to add it to, or start a new one."*
-   - Hero dark card (`bg-ink`) with overall net balance per currency.
-   - Sub-tabs: **`Groups`** (cards with group icon, member count, currency, your net standing), **`Friends`** (cross-group standing per friend + per-group breakdown), and **`Activity`** (global activity feed).
-2. **C2. Group Detail Screen (`GroupDetailScreen`)**:
-   - Push screen (hides bottom tab bar).
-   - Hero dark balance card (`40pt` tabular numbers, member avatar stack, context-aware primary button `Pay {Name} {Amount}` or `Remind on WhatsApp`, plus `Settle up`).
-   - 4 sub-tabs: **`Expenses`** (grouped by `Today`, `Yesterday`, date headers; shows deleted toggle at bottom), **`Balances`**, **`Totals`**, **`Activity`**.
-   - Thumb-zone floating buttons: **`+`** (manual expense) and **`📷 Scan receipt`** (captures photo and opens `ExpenseFormSheet` while reading).
-3. **C3. Add / Edit Expense Sheet (`ExpenseFormSheet`)**:
-   - Native bottom sheet (`92%` detent) with sticky **`Save · {Amount}`** footer.
-   - **`ReceiptTile`** (`none` / `scanning` / `read` / `kept` / `failed` / `attached`).
-   - **`.text-hero` Amount Input** (`44pt` tabular numerals), Category icon picker, Description, Date picker.
-   - **TallyBack Audit Shield Card**: Toggle between **`Split verified total`** (default when overcharge was flagged) and **`Split printed total`**.
-   - **Paid By**: Single payer or `More than one person` (multi-payer exact inputs validated by `checkPaid`).
-   - **5 Split Modes**: **`🧾 By receipt items (N)`** (tap member chips per line item; `allocateItemized` distributes GST/service charge/discounts proportionally to the cent), **`Equally`**, **`Exact amounts`**, **`Percentages`**, **`Shares`**.
 4. **C4. Group Balances & 1-Tap WhatsApp Tally (`GroupBalancesView`)**:
-   - Per-member standing + **`Simplify debts`** switch + **`Record`** buttons per suggested transfer + **`Send settlement summary`** card with **`💬 Share tally on WhatsApp`** and **`Copy`**.
-5. **C5. Group Totals View (`GroupTotalsView`)**:
-   - 3 summary tiles (`Group spending`, `Your share`, `You paid`) + **`By category`** horizontal progress bars.
-6. **C6. Expense Detail Sheet & Full-Screen Receipt Viewer (`ExpenseDetailSheet` + `ReceiptZoomModal`)**:
-   - Shows amount, category, date, tappable receipt thumbnail (opens full-screen pinch-to-zoom viewer), paid/owed list, `Edit`, `Delete / Restore`, and **Comments thread**.
-7. **C7. Settle Up Sheet (`PaymentFormSheet`)**:
-   - Suggested debt chips at top (`Sam → You S$82.40`), `Who paid → Paid to` pickers, amount input, date, and optional payment reference note (e.g., PayNow ref).
-8. **C8. New Group & Group Settings Sheets (`NewGroupSheet`, `GroupSettingsSheet`)**:
-   - Group name, kind (`🏝️ Trip`, `🏠 Home`, `💑 Couple`, `📦 Other`), currency (`SGD`, `INR`, `USD`, `EUR`, `GBP`, `AUD`, `MYR`), member list (`Add`, `Rename`, `Leave`/`Remove`), native **`Export CSV`** share action, and **`Delete group`**.
+   - All 5 members' net standing with zero-sum verification (e.g., `Liam +S$605.30` balanced against `Aisha −S$340.97`, `Priya −S$122.27`, `Kenji −S$91.32`, `You −S$50.74`).
+   - Interactive **`Simplify debts`** toggle reducing pairwise debts to the fewest transfers.
+   - Per-transfer **`Record`** quick-settle button.
+   - **`Send settlement summary`** card with formatted preview, **`💬 Share on WhatsApp`** (`#25D366`), and **`Copy`**.
+
+5. **C5. Group Totals & Member Fairness (`GroupTotalsView` — `Totals` Sub-Tab)**:
+   - **3 KPI Summary Tiles**: `Group total` (`S$2,040.09`), `Your share` (`S$449.32`), `You paid` (`S$398.58`).
+   - **Chart 1 — Category Donut Ring (`CategoryDonutChart`)**: `react-native-svg` donut ring powered by `categoryBreakdown()` showing exact percentages & spend (`Travel 58.8%`, `Food 22.3%`, `Fun 11.7%`, `Groceries 4.5%`, `Transport 2.6%`).
+   - **Chart 2 — Member Paid vs. Fair Share (`MemberPaidVsShareChart`)**: Dual horizontal bars (`Paid` in `#15803D` vs. `Fair share` in `#A16207`) powered by `memberComparison()` making it immediately obvious who fronted the trip and who is under-contributed.
+
+6. **C6. Dedicated Trip & FX Analytics (`TripView` — `Trip` Sub-Tab)**:
+   - **Trip Metadata Card**: Destination (`Bangkok`), date window (`Nov 12–15, 2026`), duration (`4 days · 5 friends`), default foreign currency (`THB`), and locked exchange rate (`1 THB = 0.0385 SGD`) with quick **Edit Trip** sheet trigger.
+   - **Chart 3 — Currency Exposure (`CurrencyExposureCard`)**: Stacked proportionality bar powered by `currencyBreakdown()` comparing native base currency (`🇸🇬 SGD · 58.8% · S$1,200.00 · 1 bill`) vs. converted foreign spend (`🇹🇭 THB · 41.2% · ฿21,820.35 → S$840.09 · 6 bills`).
+   - **Chart 4 — Daily & Cumulative Spend (`DailySpendChart`)**: Day-by-day spend bars + cumulative spend trajectory (`Nov 12 S$1,439` → `Nov 13 S$302` → `Nov 14 S$298`) powered by `dailySpending()`.
+
+7. **C7. Expense Detail Sheet & Full-Screen Receipt Viewer (`ExpenseDetailSheet` + `ReceiptZoomModal`)**:
+   - Displays dual-currency totals, category, date, tappable receipt preview (opens pinch-to-zoom `ReceiptZoomModal`), itemized/payer breakdown, `Edit`, `Delete / Restore`, and group **Comments thread**.
+
+8. **C8. Settle Up Sheet (`PaymentFormSheet`)**:
+   - Suggested transfer chips at top (`You → Liam S$50.74`), `Who paid → Paid to` pickers, tabular amount input, date, and optional reference note (e.g., *PayNow ref*).
+
+9. **C9. New Group & Group Settings Sheets (`NewGroupSheet`, `GroupSettingsSheet`)**:
+   - Group name, kind (`🏝️ Trip`, `🏠 Home`, `💑 Couple`, `📦 Other`), base currency (**`SGD`, `THB`, `INR`, `USD`, `EUR`, `GBP`, `AUD`, `MYR`**), Trip mode configuration (destination, dates, foreign currency), member management (`Add`, `Rename`, `Leave`/`Remove`), native **`Export CSV`** share action, and **`Delete group`**.
 
 ---
 
-## Part 5: Phased Implementation Plan (When You're Ready)
+### Module B (Flagged / Dormant): `🧾 Bills` Audit & Dispute (`ENABLE_BILL_SCAN = true`, 5 Screens)
+Preserved intact for future activation when `ENABLE_BILL_SCAN` is flipped to `true`:
+1. **B1. Bills Home & My Bills (`BillsTabScreen`)**: Mounted as Tab 1 (`🧾 Bills` alongside `🤝 Split`), with `Take a photo`, `Upload photo or PDF`, and `My bills` archive with total disputed savings badge.
+2. **B2. Native Receipt Camera (`ReceiptCameraScreen`)**: Document edge detection, auto perspective crop, flash toggle, and `1.6s` green laser scan animation.
+3. **B3. Interactive Bill Review (`BillReviewScreen`)**: Pinch-to-zoom photo with pulsing `#C2410C` bounding boxes (`box_2d`), live on-device `runChecks(ex, promise)`, `↺` price history, and sticky `[✉️ Write message]` + `[🤝 Split verified total]` handoff via `billToDraft()` (Audit Shield).
+4. **B4. Dispute Message Composer Sheet (`DisputeMessageSheet`)**: `Polite | Firm` tone toggle, placeholder-verified text, and 1-tap WhatsApp send (`#25D366`).
+5. **B5. OS Share Extension (`ShareReceiptExtension`)**: Share a receipt image/PDF from Mail, WhatsApp, or Files directly to `Check this bill` or `Split with friends`.
 
-1. **Phase 1 — Expo App Shell & Shared TypeScript Core**: Create `mobile/` (Expo SDK 53, Expo Router, NativeWind v4 with `globals.css` tokens) importing `@tallyback/*` and `@signin/*` directly.
-2. **Phase 2 — Native Auth & Passkeys**: Connect `better-auth` with `expo-secure-store`, 6-digit OTP autofill, and `react-native-passkeys` + `.well-known` domain association on `tinkeryard.dev`.
-3. **Phase 3 — Tab 1 (`🧾 Bills`)**: Native receipt camera/crop, interactive bounding-box `BillReviewScreen`, on-device `runChecks()`, `DisputeMessageSheet` with WhatsApp handoff, and `My bills` archive.
-4. **Phase 4 — Tab 2 (`🤝 Split`)**: `SplitTabScreen`, `GroupDetailScreen`, `ExpenseFormSheet` with Audit Shield & `allocateItemized` receipt item claiming, `PaymentFormSheet`, and 1-tap WhatsApp settlement tally.
-5. **Phase 5 — Offline Cache & Share Extension**: Add `expo-sqlite` offline caching for bills/groups and the native iOS/Android "Share Receipt to TallyBack" extension.
+---
+
+## Part 5: Phased Implementation Plan (Inside `mobile/`)
+
+1. **Phase 1 — Isolated `mobile/` Scaffold & Shared Core Wiring**:
+   - Initialize Expo SDK 53 + Expo Router + NativeWind v4 + `react-native-svg` inside **`mobile/`** (completely separate from root Next.js).
+   - Configure `mobile/metro.config.js` and `mobile/tsconfig.json` to import pure zero-DOM modules directly from `../Tallyback/src/split/lib/*` and `../Auth/src/{policy,owner}.ts`.
+   - Sync Warm Paper & Ink light/dark tokens from `app/globals.css`.
+2. **Phase 2 — Native Passwordless Auth & Account Sheet (`A1–A5`)**:
+   - Connect `better-auth` session storage via `expo-secure-store`, 6-digit Email OTP autofill, `react-native-passkeys` + `.well-known` files on `tinkeryard.dev`, and `AccountSheet` / `AdminScreen`.
+3. **Phase 3 — Split-First 3-Tab Shell, Bangkok Demo & Core Group Flows (`C1–C4`, `C7–C9`)**:
+   - Build the 3-tab bottom bar (`Groups | Friends | Activity`), 1-tap Bangkok Demo loader (`POST /api/tallyback/demo`), `GroupDetailScreen`, `ExpenseFormSheet` (multi-currency `SGD ↔ THB`, itemized splitting with `🍺` non-drinker toggle, multi-payer), full-screen `ReceiptZoomModal`, `GroupBalancesView` with `Simplify debts` + 1-tap WhatsApp tally, and `PaymentFormSheet`.
+4. **Phase 4 — Visual Analytics Across `Totals` (`C5`) & Dedicated `Trip` (`C6`) Tabs**:
+   - Port the 4 SVG charts (`CategoryDonutChart`, `MemberPaidVsShareChart`, `DailySpendChart`, `CurrencyExposureCard`) to `react-native-svg` backed directly by `@tallyback/split/lib/analytics.ts`.
+   - Wire `CategoryDonutChart` + `MemberPaidVsShareChart` into **`Totals`** and `CurrencyExposureCard` + `DailySpendChart` into the dedicated **`Trip`** tab.
+5. **Phase 5 — Offline Cache & Optional `ENABLE_BILL_SCAN` Activation**:
+   - Add `expo-sqlite` / MMKV offline read cache for groups, balances, and receipts so travelers can inspect expenses without cellular data.
+   - Keep `ENABLE_BILL_SCAN = false` until ready to enable Module B (`Bills` camera scanner, bounding-box audit, and OS Share Extension).

@@ -50,4 +50,4 @@
 | [**04 — API & Configuration**](./docs/04-API-AND-SERVER-ACTIONS.md) | Complete HTTP route catalog, Zod validation contracts, Better Auth / RBAC / IDOR guards, and environment variable map. |
 | [**05 — Developer Setup & Runbook**](./docs/05-DEVELOPER-SETUP-AND-RUNBOOK.md) | Neon branch setup, Resend templates (`emails/`), Playwright passkey/access E2E tests, production deployment checklist, and failure troubleshooting. |
 | [**06 — Application User Manual**](./docs/06-APPLICATION-USER-MANUAL.md) | End-user guide for Sign-In, Invites, PWA install, `Bills` auditing, `Split` itemized splitting, Trip mode, Bar Rounds, settlements, and Review Scout. |
-| [**07 — Mobile Design Plan**](./docs/07-MOBILE-DESIGN-PLAN.md) | Complete iOS & Android native mobile product specification & 18-screen navigation blueprint for TallyBack (`Bills` + `Split`). |
+| [**07 — Mobile Design Plan**](./docs/07-MOBILE-DESIGN-PLAN.md) | Complete iOS & Android native mobile architecture (`mobile/` isolated Expo folder), 3-tab Split-First shell, dedicated `Trip` & `Totals` chart tabs, `SGD ↔ THB` demo specs, and flagged `Bills` roadmap. |

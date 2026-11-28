@@ -41,6 +41,76 @@ export interface CurrencySlice {
   avgRate: number | null; // effective weighted groupCents / originalCents when foreign
 }
 
+export interface DonutArc {
+  slice: CategorySlice;
+  index: number;
+  startAngle: number;
+  endAngle: number;
+  isFullCircle: boolean;
+  d: string;
+}
+
+/**
+ * Computes an SVG elliptical arc command from `startAngle` to `endAngle` (degrees, clockwise).
+ */
+export function describeSvgArc(cx: number, cy: number, radius: number, startAngle: number, endAngle: number): string {
+  const startRad = (startAngle * Math.PI) / 180;
+  const endRad = (endAngle * Math.PI) / 180;
+  const sx = cx + radius * Math.cos(startRad);
+  const sy = cy + radius * Math.sin(startRad);
+  const ex = cx + radius * Math.cos(endRad);
+  const ey = cy + radius * Math.sin(endRad);
+  const largeArc = endAngle - startAngle > 180 ? 1 : 0;
+  return `M ${sx.toFixed(2)} ${sy.toFixed(2)} A ${radius} ${radius} 0 ${largeArc} 1 ${ex.toFixed(2)} ${ey.toFixed(2)}`;
+}
+
+/**
+ * Builds deterministic, non-overlapping SVG arc paths for category slices starting at 12 o'clock (-90°).
+ * Avoids `strokeDasharray` / negative `strokeDashoffset` rendering bugs in iOS CoreGraphics.
+ */
+export function buildDonutArcs(
+  slices: CategorySlice[],
+  cx: number,
+  cy: number,
+  radius: number,
+  gapDeg = 2.5,
+): DonutArc[] {
+  const total = slices.reduce((sum, s) => sum + s.amount, 0);
+  if (total <= 0) return [];
+
+  let cursor = -90;
+  const arcs: DonutArc[] = [];
+  for (let i = 0; i < slices.length; i++) {
+    const slice = slices[i];
+    const sweep = (slice.amount / total) * 360;
+    if (slices.length === 1 || sweep >= 359.5) {
+      arcs.push({
+        slice,
+        index: i,
+        startAngle: cursor,
+        endAngle: cursor + 360,
+        isFullCircle: true,
+        d: "",
+      });
+      cursor += sweep;
+      continue;
+    }
+    const gap = Math.min(gapDeg, sweep * 0.35);
+    const startAngle = cursor + gap / 2;
+    const endAngle = cursor + sweep - gap / 2;
+    arcs.push({
+      slice,
+      index: i,
+      startAngle,
+      endAngle,
+      isFullCircle: false,
+      d: describeSvgArc(cx, cy, radius, startAngle, endAngle),
+    });
+    cursor += sweep;
+  }
+  return arcs;
+}
+
 const liveExpenses = (expenses: Expense[]) => expenses.filter((e) => !e.deleted && e.kind === "expense");
 
 /**

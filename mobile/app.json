@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "TallyBack",
+    "slug": "tallyback",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "tallyback",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "backgroundColor": "#F6F4EF"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "dev.tinkeryard.tallyback",
+      "associatedDomains": [
+        "applinks:tinkeryard.dev",
+        "webcredentials:tinkeryard.dev"
+      ]
+    },
+    "android": {
+      "package": "dev.tinkeryard.tallyback",
+      "adaptiveIcon": {
+        "backgroundColor": "#F6F4EF"
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "tinkeryard.dev",
+              "pathPrefix": "/tallyback"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
+    },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

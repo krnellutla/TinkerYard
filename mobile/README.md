@@ -1,0 +1,50 @@
+# TallyBack Mobile (iOS & Android — Expo SDK 53)
+
+Isolated React Native / Expo Router build folder for **TallyBack**, sharing zero-DOM deterministic TypeScript engines directly from `../Tallyback/src/split/lib/*` (`split.ts`, `balances.ts`, `money.ts`, `analytics.ts`, `trip.ts`, `types.ts`) without impacting root Next.js web builds.
+
+## Highlights
+- **Split-First 3-Tab Shell (Default, `ENABLE_BILL_SCAN = false`):** `Groups`, `Friends`, `Activity` with top-right `(K)` Account & Settings sheet.
+- **Reversible Icon-Only `Bills + Split` Mode (`ENABLE_BILL_SCAN = true`):** Live toggle in Account Sheet switches to compact icon-only 2-tab bar (`Bills` | `Split`), icon-only Split sub-nav, and icon-only Camera FAB for maximum reading space.
+- **Dedicated `Totals` vs. `Trip` Analytics Tabs:** `Totals` renders 3 KPI tiles + Category Donut + Member Paid vs. Fair Share; `Trip` renders Bangkok Trip header + Per-person/Daily burn + SGD/THB Currency Exposure + Daily & Cumulative Spend SVG chart.
+- **Compact `48×48pt` `+` Icon-Only FAB** on Group Detail.
+- **Dual Mode:** Instant **Offline 5-Friend Bangkok Demo (`SGD ↔ THB`)** (with 3 thermal SVG receipts, non-drinker `🍺` exclusion, multi-payer checkout, and AsyncStorage persistence) + **Live Better Auth Email OTP** sync against `tinkeryard.dev` or a local Next.js server.
+
+## Quickstart
+```bash
+cd mobile
+npm install
+npm run typecheck
+npm start         # Scan QR in Expo Go on your phone
+npm run web       # Instant browser preview (no simulator required)
+```
+
+## Troubleshooting iOS Simulator & Android Emulator
+
+### 1. Instant Preview (No Simulator Required)
+- **Browser Preview:** Run `npm run web` inside `mobile/` to inspect the Expo Router mobile app immediately in Chrome/Safari.
+- **Physical Phone:** Run `npm start` inside `mobile/` and scan the QR code using the **Expo Go** app.
+
+### 2. Fix `No iOS devices available in Simulator.app`
+Xcode is installed, but no iOS Simulator runtime is currently downloaded for it:
+```bash
+# Optional: remove old unavailable iOS 13/14 simulator entries
+xcrun simctl delete unavailable
+
+# Download & install the iOS Simulator runtime for Xcode (~8 GB)
+xcodebuild -downloadPlatform iOS
+```
+*(Or open **Xcode → Settings → Components** and download the iOS Simulator runtime, then run `npm run ios`.)*
+
+If you hit `xcrun simctl openurl ... exited with non-zero code: 60` (`Operation timed out`):
+- Wait until the Simulator finishes booting to the home screen, then run `npm run ios` (configured with `--localhost` so the simulator connects over `127.0.0.1:8081` without LAN delays).
+- If it persists after a fresh runtime install, open **Expo Go** once on the simulator or restart it with `xcrun simctl shutdown booted && xcrun simctl boot "iPhone 17 Pro"`.
+
+### 3. Fix `No Android connected device found`
+The Android SDK is located at `$HOME/Library/Android/sdk` (with `Pixel_2_API_24`), and `npm run android` now automatically exports `ANDROID_HOME` and adds `emulator` and `platform-tools` to `PATH`.
+
+To make `adb` and `emulator` available in every terminal session, add these lines to `~/.zshrc`:
+```zsh
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+```
+> **Tip:** For modern Android testing, consider creating an **API 34 or API 35** x86_64 AVD in Android Studio's **Device Manager**.
