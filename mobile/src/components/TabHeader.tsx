@@ -1,6 +1,7 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 import { useApp } from "@/state/AppContext";
 import { haptics } from "@/utils/haptics";
 
@@ -16,9 +17,9 @@ export function TabHeader({
   onNewGroup,
 }: TabHeaderProps) {
   const insets = useSafeAreaInsets();
-  const { userEmail, setAccountSheetOpen, theme } = useApp();
+  const { mode, userEmail, setAccountSheetOpen, theme } = useApp();
   const { colors, typography, radii } = theme;
-  const initials = (userEmail[0] ?? "K").toUpperCase();
+  const initials = mode === "live" && userEmail ? userEmail[0].toUpperCase() : null;
 
   return (
     <View
@@ -64,7 +65,11 @@ export function TabHeader({
           accessibilityRole="button"
           accessibilityLabel="Account and settings"
         >
-          <Text style={[typography.subhead, { color: colors.ink }]}>{initials}</Text>
+          {initials ? (
+            <Text style={[typography.subhead, { color: colors.ink }]}>{initials}</Text>
+          ) : (
+            <Ionicons name="person-outline" size={18} color={colors.ink} />
+          )}
         </Pressable>
       </View>
     </View>

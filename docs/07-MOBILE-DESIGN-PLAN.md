@@ -256,3 +256,13 @@ Preserved intact for future activation when `ENABLE_BILL_SCAN` is flipped to `tr
 5. **Phase 5 — Offline Cache & Optional `ENABLE_BILL_SCAN` Activation**:
    - Add `expo-sqlite` / MMKV offline read cache for groups, balances, and receipts so travelers can inspect expenses without cellular data.
    - Keep `ENABLE_BILL_SCAN = false` until ready to enable Module B (`Bills` camera scanner, bounding-box audit, and OS Share Extension).
+
+---
+
+## Part 6: Implemented F&F Beta Readiness Status
+
+Current state inside `mobile/` ahead of Friends & Family Wave 0 testing:
+- **Shell & Modules Implemented:** Split-First 3-tab bottom bar (`Groups`, `Friends`, `Activity`) in [`mobile/app/(tabs)/`](../mobile/app/(tabs)), `GroupDetailScreen` ([`mobile/app/group/[id].tsx`](../mobile/app/group/[id].tsx)) with `Expenses` / `Balances` / `Totals` / `Trip` sub-tabs and zero-DOM charts ([`Charts.tsx`](../mobile/src/components/Charts.tsx)), [`ExpenseFormModal.tsx`](../mobile/src/components/ExpenseFormModal.tsx), [`SettleUpModal.tsx`](../mobile/src/components/SettleUpModal.tsx), [`ReceiptZoomModal.tsx`](../mobile/src/components/ReceiptZoomModal.tsx), and [`NewGroupModal.tsx`](../mobile/src/components/NewGroupModal.tsx) (structured friend rows with optional emails).
+- **Auth & Canonical API Host:** Email OTP (`sign-in.tsx`) backed by Better Auth `bearer()` tokens (`Authorization: Bearer <token>` stored in `expo-secure-store` alongside cookie fallback in [`mobile/src/api/auth.ts`](../mobile/src/api/auth.ts)), targeting `https://www.tinkeryard.dev` with 15s request timeouts and automatic `401` session recovery in [`AppContext.tsx`](../mobile/src/state/AppContext.tsx).
+- **Demo UX & 14-Day Auto-Removal:** Cold boot defaults to an anonymous Offline Bangkok Demo (`mode === "demo"`, zero hardcoded founder email) with a top Demo banner + 1-tap Sign-In CTA, persisted theme preference (`AsyncStorage`), empty states for expired demos or fresh accounts, and Live-safe `loadOrResetDemo()` (`POST /api/tallyback/demo`).
+- **Crash Recovery, Deep Links & Feedback:** Root React [`ErrorBoundary.tsx`](../mobile/src/components/ErrorBoundary.tsx), guarded group load/mutation error states, Expo Router [`+native-intent.tsx`](../mobile/app/+native-intent.tsx) mapping `/tallyback?g=<id>` → `/group/<id>`, [`BetaFeedbackModal.tsx`](../mobile/src/components/BetaFeedbackModal.tsx) wired to `POST /api/feedback` (with diagnostics via [`diagnostics.ts`](../mobile/src/utils/diagnostics.ts)), `__DEV__`-gated `ENABLE_BILL_SCAN` switch, and `ios.supportsTablet: false` in [`mobile/app.json`](../mobile/app.json).

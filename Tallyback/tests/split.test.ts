@@ -8,6 +8,7 @@ import { DEMO_RECEIPTS, buildBangkokDemoEntries } from "../src/split/lib/demoDat
 import { PALAWAN_ITINERARY, PALAWAN_RECEIPTS, PALAWAN_ROUNDS, PALAWAN_TRIP, buildPalawanDemoEntries, itineraryText } from "../src/split/lib/demoPalawanData";
 import { buildDonutArcs, categoryBreakdown, currencyBreakdown, dailySpending, memberComparison, type CategorySlice } from "../src/split/lib/analytics";
 import { DEMO_TTL_DAYS, DEMO_TTL_MS, demoDaysLeft, demoDaysLeftFromExpiry, demoExpiresAt, isDemoExpired, isDemoGroupName } from "../src/split/lib/demoPolicy";
+import { groupIn, groupPatch } from "../src/split/lib/groupSchema";
 import type { Expense, Member } from "../src/split/lib/types";
 
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
@@ -411,4 +412,35 @@ test("demoPolicy: demo groups expire automatically after 14 days", () => {
   assert.equal(demoDaysLeft(createdIso, createdMs + DEMO_TTL_MS), 0);
   assert.equal(isDemoExpired(createdIso, createdMs + 15 * 864e5), true);
   assert.equal(demoDaysLeftFromExpiry(expIso!, createdMs + 10 * 864e5), 4);
+});
+
+test("groupIn: accepts members with optional emails and optional trip metadata", () => {
+  const withTrip = groupIn.parse({
+    name: "Tokyo Ski Week",
+    kind: "trip",
+    currency: "SGD",
+    members: [
+      { name: "Sam", email: "Sam@Example.COM" },
+      { name: "Alex" },
+    ],
+    trip: {
+      destination: "Niseko",
+      start: "2026-12-10",
+      end: "2026-12-15",
+      currency: "JPY",
+    },
+  });
+  assert.equal(withTrip.members[0].email, "sam@example.com");
+  assert.equal(withTrip.trip?.destination, "Niseko");
+
+  const withoutTrip = groupIn.parse({
+    name: "Flat 12B",
+    kind: "home",
+    currency: "SGD",
+    members: [{ name: "Maya", email: "" }],
+  });
+  assert.equal(withoutTrip.trip, undefined);
+
+  assert.equal(groupIn.safeParse({ name: "Bad", kind: "trip", currency: "SGD", members: ["Sam"] }).success, false);
+  assert.equal(groupPatch.safeParse({ simplify: false, trip: null }).success, true);
 });

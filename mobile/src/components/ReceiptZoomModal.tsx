@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SvgXml } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
 import { formatMoney } from "@tallyback/split/lib/money";
-import { getStoredAuth } from "@/api/auth";
+import { authHeadersFor, getStoredAuth } from "@/api/auth";
 import { buildReceiptSvgXml, DEMO_RECEIPTS } from "@/data/demoSeed";
 import { useApp } from "@/state/AppContext";
 import { haptics } from "@/utils/haptics";
@@ -34,17 +34,33 @@ export function ReceiptZoomModal({
   const { mode, apiBaseUrl, theme } = useApp();
   const { colors, typography, radii } = theme;
   const [zoom, setZoom] = useState<1 | 1.5 | 2>(1);
-  const [cookie, setCookie] = useState<string>("");
+  const [authHeaders, setAuthHeaders] = useState<Record<string, string> | null>(null);
+  const [imageLoading, setImageLoading] = useState(false);
+  const [imageError, setImageError] = useState(false);
 
   const demoSpec = DEMO_RECEIPTS[expenseId];
   const svgXml = demoSpec ? buildReceiptSvgXml(demoSpec) : null;
 
   useEffect(() => {
-    if (!visible || mode !== "live") return;
-    getStoredAuth().then((auth) => {
-      if (auth?.cookie) setCookie(auth.cookie);
-    });
-  }, [visible, mode]);
+    if (!visible || mode !== "live") {
+      setAuthHeaders(null);
+      setImageError(false);
+      return;
+    }
+    let active = true;
+    setAuthHeaders(null);
+    setImageError(false);
+    getStoredAuth()
+      .then((auth) => {
+        if (active) setAuthHeaders(authHeadersFor(auth));
+      })
+      .catch(() => {
+        if (active) setAuthHeaders({});
+      });
+    return () => {
+      active = false;
+    };
+  }, [visible, mode, groupId, expenseId]);
 
   const cycleZoom = () => {
     haptics.light();
@@ -100,11 +116,42 @@ export function ReceiptZoomModal({
             {svgXml ? (
               <SvgXml xml={svgXml} width={336} height={490} />
             ) : mode === "live" ? (
-              <Image
-                source={{ uri: remoteUrl, headers: cookie ? { Cookie: cookie } : undefined }}
-                style={{ width: 336, height: 480, borderRadius: 12 }}
-                resizeMode="contain"
-              />
+              authHeaders === null ? (
+                <View style={[styles.fallbackBox, { backgroundColor: colors.card, borderRadius: radii.lg }]}>
+                  <ActivityIndicator color={colors.ink} />
+                  <Text style={[typography.caption, { color: colors.muted, marginTop: 10 }]}>Loading receipt…</Text>
+                </View>
+              ) : imageError ? (
+                <View style={[styles.fallbackBox, { backgroundColor: colors.card, borderRadius: radii.lg }]}>
+                  <Ionicons name="alert-circle-outline" size={34} color={colors.bad} />
+                  <Text style={[typography.bodyMedium, { color: colors.ink, marginTop: 10 }]}>
+                    Receipt preview unavailable
+                  </Text>
+                  <Text style={[typography.caption, { color: colors.muted, marginTop: 4, textAlign: "center" }]}>
+                    Open on tinkeryard.dev if this receipt is an SVG/PDF.
+                  </Text>
+                </View>
+              ) : (
+                <View style={{ alignItems: "center", justifyContent: "center" }}>
+                  {imageLoading ? (
+                    <ActivityIndicator color="#FFFFFF" style={{ position: "absolute", zIndex: 1 }} />
+                  ) : null}
+                  <Image
+                    source={{
+                      uri: remoteUrl,
+                      headers: Object.keys(authHeaders).length > 0 ? authHeaders : undefined,
+                    }}
+                    style={{ width: 336, height: 480, borderRadius: 12 }}
+                    resizeMode="contain"
+                    onLoadStart={() => setImageLoading(true)}
+                    onLoadEnd={() => setImageLoading(false)}
+                    onError={() => {
+                      setImageLoading(false);
+                      setImageError(true);
+                    }}
+                  />
+                </View>
+              )
             ) : (
               <View style={[styles.fallbackBox, { backgroundColor: colors.card, borderRadius: radii.lg }]}>
                 <Ionicons name="receipt-outline" size={38} color={colors.muted} />

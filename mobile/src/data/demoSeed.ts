@@ -183,7 +183,7 @@ function makeItemized(
 
 export function buildDemoGroups(): GroupDetail[] {
   const members: Member[] = [
-    { id: "m-you", name: "You", email: "krishna@tinkeryard.dev", joined: true, removed: false },
+    { id: "m-you", name: "You", email: null, joined: true, removed: false },
     { id: "m-aisha", name: "Aisha", email: "aisha@example.com", joined: true, removed: false },
     { id: "m-liam", name: "Liam", email: "liam@example.com", joined: true, removed: false },
     { id: "m-priya", name: "Priya", email: "priya@example.com", joined: true, removed: false },
@@ -488,7 +488,7 @@ export function buildDemoGroups(): GroupDetail[] {
 
   // Secondary group so multi-group Dashboard & Friends tabs look authentic out of the box
   const baliMembers: Member[] = [
-    { id: "b-you", name: "You", email: "krishna@tinkeryard.dev", joined: true, removed: false },
+    { id: "b-you", name: "You", email: null, joined: true, removed: false },
     { id: "b-sam", name: "Sam", email: "sam@example.com", joined: true, removed: false },
     { id: "b-alex", name: "Alex", email: "alex@example.com", joined: true, removed: false },
     { id: "b-maya", name: "Maya", email: "maya@example.com", joined: true, removed: false },

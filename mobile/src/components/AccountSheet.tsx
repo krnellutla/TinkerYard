@@ -1,9 +1,11 @@
-import React from "react";
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import React, { useState } from "react";
+import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { BetaFeedbackModal } from "@/components/BetaFeedbackModal";
 import { useApp, type ThemePreference } from "@/state/AppContext";
+import { getAppVersionInfo } from "@/utils/diagnostics";
 import { haptics } from "@/utils/haptics";
 
 export function AccountSheet() {
@@ -18,213 +20,251 @@ export function AccountSheet() {
     setBillScanEnabled,
     themePreference,
     setThemePreference,
-    enterDemoMode,
+    loadOrResetDemo,
     signOut,
     theme,
   } = useApp();
   const { colors, typography, radii } = theme;
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
-  const initials = (userEmail[0] ?? "K").toUpperCase();
+  const initials = mode === "live" && userEmail ? userEmail[0].toUpperCase() : null;
+  const versionInfo = getAppVersionInfo();
 
   const close = () => setAccountSheetOpen(false);
 
   return (
-    <Modal visible={accountSheetOpen} animationType="slide" transparent onRequestClose={close}>
-      <Pressable style={[styles.backdrop, { backgroundColor: colors.scrim }]} onPress={close}>
-        <Pressable
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.line,
-              borderTopLeftRadius: radii.sheet,
-              borderTopRightRadius: radii.sheet,
-              paddingBottom: Math.max(20, insets.bottom),
-            },
-          ]}
-          onPress={(e) => e.stopPropagation()}
-        >
-          <View style={[styles.handle, { backgroundColor: colors.line }]} />
+    <>
+      <Modal visible={accountSheetOpen} animationType="slide" transparent onRequestClose={close}>
+        <Pressable style={[styles.backdrop, { backgroundColor: colors.scrim }]} onPress={close}>
+          <Pressable
+            style={[
+              styles.sheet,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.line,
+                borderTopLeftRadius: radii.sheet,
+                borderTopRightRadius: radii.sheet,
+                paddingBottom: Math.max(20, insets.bottom),
+              },
+            ]}
+            onPress={(e) => e.stopPropagation()}
+          >
+            <View style={[styles.handle, { backgroundColor: colors.line }]} />
 
-          <View style={styles.header}>
-            <Text style={[typography.h2, { color: colors.ink }]}>Account &amp; Settings</Text>
-            <Pressable onPress={close} hitSlop={8} style={styles.closeBtn} accessibilityLabel="Close account sheet">
-              <Ionicons name="close" size={22} color={colors.ink} />
-            </Pressable>
-          </View>
-
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingBottom: 8 }}>
-            {/* Identity Card */}
-            <View
-              style={[
-                styles.identityCard,
-                { backgroundColor: colors.paper, borderColor: colors.line, borderRadius: radii.lg },
-              ]}
-            >
-              <View style={[styles.avatar, { backgroundColor: colors.heroSurface }]}>
-                <Text style={[typography.cardTitle, { color: colors.heroInk }]}>{initials}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[typography.bodyMedium, { color: colors.ink, fontWeight: "700" }]} numberOfLines={1}>
-                  {userEmail}
-                </Text>
-                <Text
-                  style={[
-                    typography.caption,
-                    { color: mode === "demo" ? colors.warn : colors.good, fontWeight: "600" },
-                  ]}
-                >
-                  {mode === "demo" ? "Offline Bangkok Demo Mode · Active" : "Live Sync · Better Auth Session"}
-                </Text>
-              </View>
+            <View style={styles.header}>
+              <Text style={[typography.h2, { color: colors.ink }]}>Account &amp; Settings</Text>
+              <Pressable onPress={close} hitSlop={8} style={styles.closeBtn} accessibilityLabel="Close account sheet">
+                <Ionicons name="close" size={22} color={colors.ink} />
+              </Pressable>
             </View>
 
-            {/* Appearance */}
-            <View style={{ gap: 6 }}>
-              <Text style={[typography.micro, { color: colors.muted }]}>APPEARANCE</Text>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingBottom: 8 }}>
+              {/* Identity Card */}
               <View
                 style={[
-                  styles.segmentTrack,
+                  styles.identityCard,
+                  { backgroundColor: colors.paper, borderColor: colors.line, borderRadius: radii.lg },
+                ]}
+              >
+                <View style={[styles.avatar, { backgroundColor: colors.heroSurface }]}>
+                  {initials ? (
+                    <Text style={[typography.cardTitle, { color: colors.heroInk }]}>{initials}</Text>
+                  ) : (
+                    <Ionicons name="person-outline" size={20} color={colors.heroInk} />
+                  )}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[typography.bodyMedium, { color: colors.ink, fontWeight: "700" }]} numberOfLines={1}>
+                    {mode === "live" && userEmail ? userEmail : "Offline Demo Mode"}
+                  </Text>
+                  <Text
+                    style={[
+                      typography.caption,
+                      { color: mode === "demo" ? colors.warn : colors.good, fontWeight: "600" },
+                    ]}
+                  >
+                    {mode === "demo" ? "Local Preview · Not synced to cloud" : "Live Sync · Signed in"}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Appearance */}
+              <View style={{ gap: 6 }}>
+                <Text style={[typography.micro, { color: colors.muted }]}>APPEARANCE</Text>
+                <View
+                  style={[
+                    styles.segmentTrack,
+                    { backgroundColor: colors.paper, borderColor: colors.line, borderRadius: radii.md },
+                  ]}
+                >
+                  {(
+                    [
+                      { k: "system", label: "System" },
+                      { k: "light", label: "Warm Paper" },
+                      { k: "dark", label: "Dark Ink" },
+                    ] as { k: ThemePreference; label: string }[]
+                  ).map((item) => {
+                    const active = themePreference === item.k;
+                    return (
+                      <Pressable
+                        key={item.k}
+                        onPress={() => {
+                          haptics.selection();
+                          setThemePreference(item.k);
+                        }}
+                        style={[
+                          styles.segmentBtn,
+                          {
+                            backgroundColor: active ? colors.ink : "transparent",
+                            borderRadius: radii.sm,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            typography.captionMedium,
+                            { color: active ? colors.inkInverse : colors.muted },
+                          ]}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* ENABLE_BILL_SCAN Dev-Only Switch */}
+              {__DEV__ ? (
+                <View
+                  style={[
+                    styles.settingRow,
+                    { backgroundColor: colors.paper, borderColor: colors.line, borderRadius: radii.lg },
+                  ]}
+                >
+                  <View style={{ flex: 1, paddingRight: 12 }}>
+                    <Text style={[typography.bodyMedium, { color: colors.ink, fontWeight: "600" }]}>
+                      Bills + Split Mode (ENABLE_BILL_SCAN)
+                    </Text>
+                    <Text style={[typography.caption, { color: colors.muted, marginTop: 2 }]}>
+                      {billScanEnabled
+                        ? "Active: compact icon-only 2-tab bar + Camera FAB."
+                        : "Off: 3-tab Split-First bar (Groups · Friends · Activity)."}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={billScanEnabled}
+                    onValueChange={(v) => {
+                      haptics.selection();
+                      setBillScanEnabled(v);
+                    }}
+                    trackColor={{ false: colors.line, true: colors.good }}
+                  />
+                </View>
+              ) : null}
+
+              {/* Demo Action */}
+              <View style={{ gap: 6 }}>
+                <Pressable
+                  onPress={async () => {
+                    try {
+                      haptics.success();
+                      const gid = await loadOrResetDemo();
+                      close();
+                      router.push(`/group/${gid}`);
+                    } catch (err) {
+                      haptics.error();
+                      Alert.alert("Could not load demo", err instanceof Error ? err.message : "Please try again.");
+                    }
+                  }}
+                  style={[
+                    styles.actionBtn,
+                    { backgroundColor: colors.goodSoft, borderColor: colors.good, borderRadius: radii.md },
+                  ]}
+                >
+                  <Ionicons name="sparkles" size={18} color={colors.good} />
+                  <Text style={[typography.subhead, { color: colors.good }]}>
+                    {mode === "live" ? "Load 5-Friend Bangkok Demo" : "Reset 5-Friend Bangkok Demo"}
+                  </Text>
+                </Pressable>
+                <Text style={[typography.caption, { color: colors.muted, textAlign: "center" }]}>
+                  Demo data auto-removes after 14 days.
+                </Text>
+              </View>
+
+              <Pressable
+                onPress={() => {
+                  haptics.light();
+                  close();
+                  router.push("/sign-in");
+                }}
+                style={[
+                  styles.actionBtn,
                   { backgroundColor: colors.paper, borderColor: colors.line, borderRadius: radii.md },
                 ]}
               >
-                {(
-                  [
-                    { k: "system", label: "System" },
-                    { k: "light", label: "Warm Paper" },
-                    { k: "dark", label: "Dark Ink" },
-                  ] as { k: ThemePreference; label: string }[]
-                ).map((item) => {
-                  const active = themePreference === item.k;
-                  return (
-                    <Pressable
-                      key={item.k}
-                      onPress={() => {
-                        haptics.selection();
-                        setThemePreference(item.k);
-                      }}
-                      style={[
-                        styles.segmentBtn,
-                        {
-                          backgroundColor: active ? colors.ink : "transparent",
-                          borderRadius: radii.sm,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          typography.captionMedium,
-                          { color: active ? colors.inkInverse : colors.muted },
-                        ]}
-                      >
-                        {item.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* ENABLE_BILL_SCAN Live Switch */}
-            <View
-              style={[
-                styles.settingRow,
-                { backgroundColor: colors.paper, borderColor: colors.line, borderRadius: radii.lg },
-              ]}
-            >
-              <View style={{ flex: 1, paddingRight: 12 }}>
-                <Text style={[typography.bodyMedium, { color: colors.ink, fontWeight: "600" }]}>
-                  Bills + Split Mode (ENABLE_BILL_SCAN)
+                <Ionicons name="key-outline" size={18} color={colors.ink} />
+                <Text style={[typography.subhead, { color: colors.ink }]}>
+                  {mode === "demo" ? "Sign in to Live Server (Email OTP)" : "Switch Account"}
                 </Text>
-                <Text style={[typography.caption, { color: colors.muted, marginTop: 2 }]}>
-                  {billScanEnabled
-                    ? "Active: compact icon-only 2-tab bar + Camera FAB."
-                    : "Off: 3-tab Split-First bar (Groups · Friends · Activity)."}
-                </Text>
-              </View>
-              <Switch
-                value={billScanEnabled}
-                onValueChange={(v) => {
-                  haptics.selection();
-                  setBillScanEnabled(v);
-                }}
-                trackColor={{ false: colors.line, true: colors.good }}
-              />
-            </View>
+              </Pressable>
 
-            {/* Actions */}
-            <View style={{ gap: 6 }}>
               <Pressable
-                onPress={async () => {
-                  haptics.success();
-                  await enterDemoMode();
+                onPress={() => {
+                  haptics.light();
                   close();
+                  setFeedbackOpen(true);
                 }}
                 style={[
                   styles.actionBtn,
-                  { backgroundColor: colors.goodSoft, borderColor: colors.good, borderRadius: radii.md },
+                  { backgroundColor: colors.paper, borderColor: colors.line, borderRadius: radii.md },
                 ]}
               >
-                <Ionicons name="sparkles" size={18} color={colors.good} />
-                <Text style={[typography.subhead, { color: colors.good }]}>
-                  Reset 5-Friend Bangkok Demo (SGD ↔ THB)
-                </Text>
+                <Ionicons name="chatbox-ellipses-outline" size={18} color={colors.ink} />
+                <Text style={[typography.subhead, { color: colors.ink }]}>Send Beta Feedback / Report Bug</Text>
               </Pressable>
-              <Text style={[typography.caption, { color: colors.muted, textAlign: "center" }]}>
-                Demo data auto-removes after 14 days.
-              </Text>
-            </View>
 
-            <Pressable
-              onPress={() => {
-                haptics.light();
-                close();
-                router.push("/sign-in");
-              }}
-              style={[
-                styles.actionBtn,
-                { backgroundColor: colors.paper, borderColor: colors.line, borderRadius: radii.md },
-              ]}
-            >
-              <Ionicons name="key-outline" size={18} color={colors.ink} />
-              <Text style={[typography.subhead, { color: colors.ink }]}>
-                {mode === "demo" ? "Sign in to Live Server (Email OTP)" : "Switch Account"}
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => {
-                haptics.light();
-                Linking.openURL("https://tinkeryard.dev/privacy").catch(() => undefined);
-              }}
-              style={[
-                styles.actionBtn,
-                { backgroundColor: colors.paper, borderColor: colors.line, borderRadius: radii.md },
-              ]}
-            >
-              <Ionicons name="shield-checkmark-outline" size={18} color={colors.ink} />
-              <Text style={[typography.subhead, { color: colors.ink }]}>Privacy Policy &amp; Data Deletion</Text>
-            </Pressable>
-
-            {mode === "live" ? (
               <Pressable
-                onPress={async () => {
-                  haptics.medium();
-                  await signOut();
+                onPress={() => {
+                  haptics.light();
+                  Linking.openURL("https://www.tinkeryard.dev/privacy").catch(() => undefined);
                 }}
                 style={[
                   styles.actionBtn,
-                  { backgroundColor: colors.badSoft, borderColor: colors.bad, borderRadius: radii.md },
+                  { backgroundColor: colors.paper, borderColor: colors.line, borderRadius: radii.md },
                 ]}
               >
-                <Ionicons name="log-out-outline" size={18} color={colors.bad} />
-                <Text style={[typography.subhead, { color: colors.bad }]}>Sign out &amp; return to Demo</Text>
+                <Ionicons name="shield-checkmark-outline" size={18} color={colors.ink} />
+                <Text style={[typography.subhead, { color: colors.ink }]}>Privacy Policy &amp; Data Deletion</Text>
               </Pressable>
-            ) : null}
-          </ScrollView>
+
+              {mode === "live" ? (
+                <Pressable
+                  onPress={async () => {
+                    haptics.medium();
+                    await signOut();
+                  }}
+                  style={[
+                    styles.actionBtn,
+                    { backgroundColor: colors.badSoft, borderColor: colors.bad, borderRadius: radii.md },
+                  ]}
+                >
+                  <Ionicons name="log-out-outline" size={18} color={colors.bad} />
+                  <Text style={[typography.subhead, { color: colors.bad }]}>Sign out &amp; return to Demo</Text>
+                </Pressable>
+              ) : null}
+
+              <Text style={[typography.caption, { color: colors.muted, textAlign: "center", marginTop: 2 }]}>
+                TallyBack v{versionInfo.version} (build {versionInfo.build}) · {versionInfo.os} ·{" "}
+                {mode === "live" ? "Live Sync" : "Offline Demo"}
+              </Text>
+            </ScrollView>
+          </Pressable>
         </Pressable>
-      </Pressable>
-    </Modal>
+      </Modal>
+
+      <BetaFeedbackModal visible={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+    </>
   );
 }
 

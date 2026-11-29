@@ -16,7 +16,8 @@ import type {
 } from "@tallyback/split/lib/types";
 import { buildDemoGroups, DEMO_GROUP_ID } from "@/data/demoSeed";
 import { FALLBACK_SGD_RATES } from "@/data/fallbackRates";
-import { getStoredAuth } from "./auth";
+import { recordError } from "@/utils/diagnostics";
+import { authHeadersFor, clearStoredAuth, fetchWithTimeout, getStoredAuth } from "./auth";
 
 const DEMO_STORAGE_KEY = "@tallyback/mobile-demo-v1";
 
@@ -34,12 +35,34 @@ export interface EntryInput {
   original?: { currency: string; amount: number; rate: number } | null;
 }
 
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export interface GroupMemberInput {
+  name: string;
+  email?: string;
+}
+
 export interface CreateGroupInput {
   name: string;
   kind: GroupKind;
   currency: string;
-  members: string[];
+  members: GroupMemberInput[];
   trip?: Trip | null;
+}
+
+export interface FeedbackInput {
+  kind: "idea" | "problem" | "praise";
+  mood: number | null;
+  message: string;
+  page: string;
 }
 
 export interface RateTable {
@@ -63,6 +86,7 @@ export interface TallyBackClient {
   getRates(base: string): Promise<RateTable>;
   loadDemo(): Promise<{ groupId: string }>;
   resetDemo(): Promise<{ groupId: string }>;
+  submitFeedback?(input: FeedbackInput): Promise<void>;
 }
 
 function recomputeGroup(g: GroupDetail): GroupDetail {
@@ -82,7 +106,7 @@ interface StoredDemoPayload {
 
 const isSeededDemo = (g: GroupDetail) => g.id.startsWith("demo-") || isDemoGroupName(g.name);
 
-function deriveDashboard(groups: GroupDetail[], demoExpiry: string | null, meEmail = "krishna@tinkeryard.dev"): Dashboard {
+function deriveDashboard(groups: GroupDetail[], demoExpiry: string | null, meEmail = ""): Dashboard {
   const summaries: GroupSummary[] = groups.map((g) => ({
     id: g.id,
     name: g.name,
@@ -217,14 +241,17 @@ export class DemoApiClient implements TallyBackClient {
     const groups = await this.ensureLoaded();
     const id = `grp-${Date.now()}`;
     const members = [
-      { id: `${id}-me`, name: "You", email: "krishna@tinkeryard.dev", joined: true, removed: false },
+      { id: `${id}-me`, name: "You", email: null, joined: true, removed: false },
       ...input.members
-        .map((n) => n.trim())
-        .filter((n) => n && n.toLowerCase() !== "you")
-        .map((name, i) => ({
+        .map((m) => ({
+          name: m.name.trim(),
+          email: m.email?.trim() ? m.email.trim().toLowerCase() : null,
+        }))
+        .filter((m) => m.name && m.name.toLowerCase() !== "you")
+        .map((m, i) => ({
           id: `${id}-m${i}`,
-          name,
-          email: null,
+          name: m.name,
+          email: m.email,
           joined: false,
           removed: false,
         })),
@@ -413,7 +440,7 @@ export class DemoApiClient implements TallyBackClient {
   }
 
   async resetDemo(): Promise<{ groupId: string }> {
-    const current = this.groups ?? [];
+    const current = await this.ensureLoaded();
     const userGroups = current.filter((g) => !isSeededDemo(g));
     this.seededAt = new Date().toISOString();
     this.groups = [...buildDemoGroups(), ...userGroups].map(recomputeGroup);
@@ -423,10 +450,13 @@ export class DemoApiClient implements TallyBackClient {
 }
 
 /**
- * Live Next.js Backend client authenticating with the SecureStore Better Auth session cookie.
+ * Live Next.js Backend client authenticating with the SecureStore Better Auth bearer token or session cookie.
  */
 export class LiveApiClient implements TallyBackClient {
-  constructor(private readonly getBaseUrl: () => string) {}
+  constructor(
+    private readonly getBaseUrl: () => string,
+    private readonly onUnauthorized?: () => void,
+  ) {}
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const baseUrl = this.getBaseUrl().replace(/\/+$/, "");
@@ -434,21 +464,31 @@ export class LiveApiClient implements TallyBackClient {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       Origin: new URL(baseUrl).origin,
+      ...authHeadersFor(auth),
       ...((init.headers as Record<string, string>) ?? {}),
     };
-    if (auth?.cookie) {
-      headers.Cookie = auth.cookie;
-    }
 
-    const res = await fetch(`${baseUrl}${path}`, {
-      ...init,
-      credentials: "omit",
-      headers,
-    });
+    let res: Response;
+    try {
+      res = await fetchWithTimeout(`${baseUrl}${path}`, {
+        ...init,
+        credentials: "omit",
+        headers,
+      });
+    } catch (err) {
+      recordError(`API ${path}`, err);
+      throw err;
+    }
 
     if (!res.ok) {
       const errBody = await res.json().catch(() => null);
-      throw new Error(errBody?.error ?? errBody?.message ?? `Request failed (${res.status})`);
+      const msg = errBody?.error ?? errBody?.message ?? `Request failed (${res.status})`;
+      recordError(`API ${path}`, `${res.status}: ${msg}`);
+      if (res.status === 401) {
+        await clearStoredAuth();
+        this.onUnauthorized?.();
+      }
+      throw new ApiError(res.status, msg);
     }
     return (await res.json()) as T;
   }
@@ -458,7 +498,18 @@ export class LiveApiClient implements TallyBackClient {
   createGroup = (input: CreateGroupInput) =>
     this.request<{ id: string }>("/api/tallyback/groups", {
       method: "POST",
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        name: input.name,
+        kind: input.kind,
+        currency: input.currency,
+        members: input.members
+          .map((m) => ({
+            name: m.name.trim(),
+            ...(m.email?.trim() ? { email: m.email.trim().toLowerCase() } : {}),
+          }))
+          .filter((m) => m.name.length > 0),
+        ...(input.trip ? { trip: input.trip } : {}),
+      }),
     });
   updateGroup = (id: string, patch: Partial<Pick<GroupDetail, "name" | "kind" | "currency" | "simplify" | "trip">>) =>
     this.request<void>(`/api/tallyback/groups/${id}`, {
@@ -494,4 +545,9 @@ export class LiveApiClient implements TallyBackClient {
   getRates = (base: string) => this.request<RateTable>(`/api/tallyback/rates?base=${encodeURIComponent(base)}`);
   loadDemo = () => this.request<{ groupId: string }>("/api/tallyback/demo", { method: "POST" });
   resetDemo = () => this.loadDemo();
+  submitFeedback = (input: FeedbackInput) =>
+    this.request<void>("/api/feedback", {
+      method: "POST",
+      body: JSON.stringify({ app: "tallyback", ...input }),
+    });
 }

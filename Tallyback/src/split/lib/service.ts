@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { insert, select, update, type Row } from "./db";
 import { debts, myShare, netBalances, type Entry } from "./balances";
-import { CURRENCIES, formatMoney, isSpendCurrency, matchesConversion } from "./money";
+import { formatMoney, isSpendCurrency, matchesConversion } from "./money";
 import { ratesFor } from "./fx";
 import { describeChanges } from "./changes";
 import { nextRound, payOrder, type RoundsTab, type Turn } from "./turns";
@@ -11,7 +11,8 @@ import { findBill, streamBillPhoto } from "@tallyback/lib/store";
 import { receiptActivity, receiptDecision } from "./receipt";
 import { dueRepeats, nextRepeat, REPEATS, type Repeat } from "./repeat";
 import { demoExpiresAt, isDemoExpired, isDemoGroupName } from "./demoPolicy";
-import { CATEGORIES, GROUP_KINDS, type Activity, type Comment, type Dashboard, type Expense, type Friend, type GroupDetail, type GroupKind, type Member } from "./types";
+import { groupIn, groupPatch, memberIn } from "./groupSchema";
+import { CATEGORIES, type Activity, type Comment, type Dashboard, type Expense, type Friend, type GroupDetail, type GroupKind, type Member } from "./types";
 
 // Everything the Split tab does, with the rules in one place. Identity always comes from the session (Me),
 // never from the request body. You can see a group when you're one of its members: added by your
@@ -43,26 +44,6 @@ const nameFromEmail = (email: string) => {
 
 // ---- input shapes ----
 const enumOf = <T extends string>(ids: readonly T[]) => z.enum(ids as unknown as [T, ...T[]]);
-const memberIn = z.object({
-  name: z.string().trim().min(1, "Every member needs a name.").max(60),
-  email: z.union([z.literal(""), z.string().trim().toLowerCase().email("That email doesn't look right.").max(200)]).optional(),
-});
-const groupIn = z.object({
-  name: z.string().trim().min(1, "Give the group a name.").max(80),
-  kind: enumOf(GROUP_KINDS.map((k) => k.id)),
-  currency: enumOf(CURRENCIES),
-  myName: z.string().trim().max(60).optional(),
-  members: z.array(memberIn).max(50).default([]),
-});
-const tripIn = z
-  .object({
-    destination: z.string().trim().min(1, "Where are you going?").max(80),
-    start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the first day."),
-    end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the last day."),
-    currency: z.string().refine(isSpendCurrency, "That currency isn't supported."),
-  })
-  .refine((t) => t.end >= t.start, "The trip can't end before it starts.");
-const groupPatch = groupIn.omit({ members: true, myName: true }).partial().extend({ simplify: z.boolean().optional(), trip: tripIn.nullable().optional() });
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.");
 const cents = z.number().int().positive("Enter an amount above zero.").max(1e12);
 const expenseIn = z.object({
@@ -386,10 +367,11 @@ export async function createGroup(me: Me, body: unknown): Promise<string> {
   if (new Set(emails).size !== emails.length) throw new Problem(400, "Two members have the same email.");
   const id = uuid();
   const myName = input.myName || nameFromEmail(me.email);
-  await insert("sb_groups", { id, name: input.name, kind: input.kind, currency: input.currency, simplify: true, created_by: me.id, created_at: now(), updated_at: now(), deleted_at: null });
+  await insert("sb_groups", { id, name: input.name, kind: input.kind, currency: input.currency, simplify: true, trip: input.trip ?? null, created_by: me.id, created_at: now(), updated_at: now(), deleted_at: null });
   await insert("sb_members", { id: uuid(), group_id: id, name: myName, email: myEmail, user_id: me.id, created_at: now(), removed_at: null });
   for (const m of others) await insert("sb_members", { id: uuid(), group_id: id, name: m.name, email: m.email || null, user_id: null, created_at: now(), removed_at: null });
   await log(id, me, myName, `created the group${others.length ? ` with ${others.map((m) => m.name).join(", ")}` : ""}`);
+  if (input.trip) await log(id, me, myName, `set the trip: ${input.trip.destination}, ${input.trip.start} to ${input.trip.end}`);
   return id;
 }
 

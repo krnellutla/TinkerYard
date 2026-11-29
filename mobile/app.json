@@ -14,7 +14,7 @@
       "backgroundColor": "#1C1B19"
     },
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "dev.tinkeryard.tallyback",
       "buildNumber": "1",
       "infoPlist": {
@@ -41,8 +41,10 @@
         ]
       },
       "associatedDomains": [
+        "applinks:www.tinkeryard.dev",
         "applinks:tinkeryard.dev",
-        "webcredentials:tinkeryard.dev"
+        "webcredentials:tinkeryard.dev",
+        "webcredentials:www.tinkeryard.dev"
       ]
     },
     "android": {
@@ -57,6 +59,11 @@
           "action": "VIEW",
           "autoVerify": true,
           "data": [
+            {
+              "scheme": "https",
+              "host": "www.tinkeryard.dev",
+              "pathPrefix": "/tallyback"
+            },
             {
               "scheme": "https",
               "host": "tinkeryard.dev",

@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
   Linking,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -62,6 +65,7 @@ export default function GroupDetailScreen() {
 
   const [group, setGroup] = useState<GroupDetail | null>(() => (id ? groupsCache[id] ?? null : null));
   const [loading, setLoading] = useState(!group);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [subTab, setSubTab] = useState<GroupSubTab>("expenses");
 
   const [expenseFormOpen, setExpenseFormOpen] = useState(false);
@@ -76,9 +80,12 @@ export default function GroupDetailScreen() {
   const load = useCallback(async () => {
     if (!id) return;
     setLoading(true);
+    setLoadError(null);
     try {
       const fresh = await refreshGroup(id);
       setGroup(fresh);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Could not load this group.");
     } finally {
       setLoading(false);
     }
@@ -159,8 +166,37 @@ export default function GroupDetailScreen() {
 
   if (!group) {
     return (
-      <View style={[styles.loadingCenter, { backgroundColor: colors.paper }]}>
-        <ActivityIndicator color={colors.ink} size="large" />
+      <View style={[styles.loadingCenter, { backgroundColor: colors.paper, paddingHorizontal: 24 }]}>
+        {loadError ? (
+          <View
+            style={[
+              styles.errorCard,
+              { backgroundColor: colors.card, borderColor: colors.line, borderRadius: radii.lg },
+            ]}
+          >
+            <Ionicons name="alert-circle-outline" size={32} color={colors.bad} />
+            <Text style={[typography.cardTitle, { color: colors.ink, textAlign: "center" }]}>
+              Couldn&apos;t open group
+            </Text>
+            <Text style={[typography.caption, { color: colors.muted, textAlign: "center" }]}>{loadError}</Text>
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 6, width: "100%" }}>
+              <Pressable
+                onPress={() => router.back()}
+                style={[styles.actionOutline, { borderColor: colors.line, borderRadius: radii.md }]}
+              >
+                <Text style={[typography.subhead, { color: colors.ink }]}>Back</Text>
+              </Pressable>
+              <Pressable
+                onPress={load}
+                style={[styles.actionOutline, { borderColor: colors.ink, backgroundColor: colors.ink, borderRadius: radii.md }]}
+              >
+                <Text style={[typography.subhead, { color: colors.inkInverse }]}>Retry</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <ActivityIndicator color={colors.ink} size="large" />
+        )}
       </View>
     );
   }
@@ -180,10 +216,17 @@ export default function GroupDetailScreen() {
   const displayedDebts = debts(liveExpenses, group.simplify);
 
   const handleToggleSimplify = async (val: boolean) => {
+    const prevSimplify = group.simplify;
     haptics.selection();
     setGroup((prev) => (prev ? { ...prev, simplify: val, debts: debts(liveExpenses, val) } : prev));
-    await client.updateGroup(group.id, { simplify: val });
-    await reloadAfterMutation();
+    try {
+      await client.updateGroup(group.id, { simplify: val });
+      await reloadAfterMutation();
+    } catch (err) {
+      haptics.error();
+      setGroup((prev) => (prev ? { ...prev, simplify: prevSimplify, debts: debts(liveExpenses, prevSimplify) } : prev));
+      Alert.alert("Could not update setting", err instanceof Error ? err.message : "Please try again.");
+    }
   };
 
   const handleShareWhatsApp = () => {
@@ -201,9 +244,15 @@ export default function GroupDetailScreen() {
     if (!detailExpense || !commentText.trim()) return;
     const text = commentText.trim();
     setCommentText("");
-    await client.addComment(group.id, detailExpense.id, text);
-    haptics.success();
-    await reloadAfterMutation();
+    try {
+      await client.addComment(group.id, detailExpense.id, text);
+      haptics.success();
+      await reloadAfterMutation();
+    } catch (err) {
+      haptics.error();
+      setCommentText(text);
+      Alert.alert("Could not post comment", err instanceof Error ? err.message : "Please try again.");
+    }
   };
 
   return (
@@ -797,7 +846,8 @@ export default function GroupDetailScreen() {
         onRequestClose={() => setDetailExpense(null)}
       >
         <View style={[styles.detailBackdrop, { backgroundColor: colors.scrim }]}>
-          <View
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
             style={[
               styles.detailSheet,
               {
@@ -920,12 +970,29 @@ export default function GroupDetailScreen() {
                         <Text style={[typography.subhead, { color: colors.ink }]}>Edit</Text>
                       </Pressable>
                       <Pressable
-                        onPress={async () => {
-                          const eid = detailExpense.id;
-                          setDetailExpense(null);
-                          await client.deleteEntry(group.id, eid);
-                          haptics.medium();
-                          await reloadAfterMutation();
+                        onPress={() => {
+                          const target = detailExpense;
+                          Alert.alert("Delete expense?", `Remove "${target.description}" from this group?`, [
+                            { text: "Cancel", style: "cancel" },
+                            {
+                              text: "Delete",
+                              style: "destructive",
+                              onPress: async () => {
+                                try {
+                                  await client.deleteEntry(group.id, target.id);
+                                  haptics.medium();
+                                  setDetailExpense(null);
+                                  await reloadAfterMutation();
+                                } catch (err) {
+                                  haptics.error();
+                                  Alert.alert(
+                                    "Could not delete expense",
+                                    err instanceof Error ? err.message : "Please try again.",
+                                  );
+                                }
+                              },
+                            },
+                          ]);
                         }}
                         style={[styles.actionOutline, { borderColor: colors.bad, backgroundColor: colors.badSoft, borderRadius: radii.md }]}
                       >
@@ -936,7 +1003,7 @@ export default function GroupDetailScreen() {
                 </ScrollView>
               </>
             ) : null}
-          </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
 
@@ -979,6 +1046,13 @@ export default function GroupDetailScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   loadingCenter: { flex: 1, alignItems: "center", justifyContent: "center" },
+  errorCard: {
+    width: "100%",
+    borderWidth: 1,
+    padding: 20,
+    alignItems: "center",
+    gap: 10,
+  },
   topBar: {
     flexDirection: "row",
     alignItems: "center",

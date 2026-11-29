@@ -3,6 +3,7 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AccountSheet } from "@/components/AccountSheet";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AppProvider, useApp } from "@/state/AppContext";
 
 function RootNavigator() {
@@ -23,9 +24,11 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <AppProvider>
-        <RootNavigator />
-      </AppProvider>
+      <ErrorBoundary>
+        <AppProvider>
+          <RootNavigator />
+        </AppProvider>
+      </ErrorBoundary>
     </SafeAreaProvider>
   );
 }

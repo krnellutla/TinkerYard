@@ -3,11 +3,11 @@
 Isolated React Native / Expo Router build folder for **TallyBack**, sharing zero-DOM deterministic TypeScript engines directly from `../Tallyback/src/split/lib/*` (`split.ts`, `balances.ts`, `money.ts`, `analytics.ts`, `trip.ts`, `types.ts`) without impacting root Next.js web builds.
 
 ## Highlights
-- **Split-First 3-Tab Shell (Default, `ENABLE_BILL_SCAN = false`):** `Groups`, `Friends`, `Activity` with top-right `(K)` Account & Settings sheet.
-- **Reversible Icon-Only `Bills + Split` Mode (`ENABLE_BILL_SCAN = true`):** Live toggle in Account Sheet switches to compact icon-only 2-tab bar (`Bills` | `Split`), icon-only Split sub-nav, and icon-only Camera FAB for maximum reading space.
+- **Split-First 3-Tab Shell (Default, `ENABLE_BILL_SCAN = false`):** `Groups`, `Friends`, `Activity` with top-right Account & Settings sheet (and `__DEV__`-only toggle for previewing Bills mode).
+- **Reversible Icon-Only `Bills + Split` Mode (`__DEV__` toggle):** Switches to compact icon-only 2-tab bar (`Bills` | `Split`), icon-only Split sub-nav, and icon-only Camera FAB for maximum reading space.
 - **Dedicated `Totals` vs. `Trip` Analytics Tabs:** `Totals` renders 3 KPI tiles + Category Donut + Member Paid vs. Fair Share; `Trip` renders Bangkok Trip header + Per-person/Daily burn + SGD/THB Currency Exposure + Daily & Cumulative Spend SVG chart.
-- **Compact `48×48pt` `+` Icon-Only FAB** on Group Detail.
-- **Dual Mode:** Instant **Offline 5-Friend Bangkok Demo (`SGD ↔ THB`)** (with 3 thermal SVG receipts, non-drinker `🍺` exclusion, multi-payer checkout, and AsyncStorage persistence) + **Live Better Auth Email OTP** sync against `tinkeryard.dev` or a local Next.js server.
+- **Dual Mode:** Instant **Offline 5-Friend Bangkok Demo (`SGD ↔ THB`)** (with 3 thermal SVG receipts, non-drinker `🍺` exclusion, multi-payer checkout, AsyncStorage persistence, and 14-day auto-removal) + **Live Better Auth Email OTP (`bearer()` token)** sync against `https://www.tinkeryard.dev` (canonical host) or a local Next.js server.
+- **Beta Diagnostics & Resilience:** Root `ErrorBoundary` recovery screen, 15s request timeouts + `401` session expiry recovery, Expo Router `/tallyback` deep-link mapping (`+native-intent.tsx`), and **Send Beta Feedback / Report Bug** (`POST /api/feedback`).
 
 ## Quickstart
 ```bash
@@ -22,14 +22,14 @@ npm run web       # Instant browser preview (no simulator required)
 Build iOS `.xcarchive`/`.ipa` and Google Play `.aab` bundles directly on your Mac with Xcode and Gradle:
 ```bash
 cd mobile
-npm run release:doctor         # Check Xcode, CocoaPods, JDK 17/21, Android SDK, and signing keys
+npm run release:doctor         # Check Xcode, CocoaPods, JDK 17/21, Android API 35/NDK, and signing keys
 npm run release:setup-signing  # One-time Play Store keystore (.jks) & iOS ExportOptions.plist
-npm run release:bump           # Increment ios.buildNumber and android.versionCode in app.json
-npm run build:ios              # Archive & export iOS App Store build into mobile/builds/
-npm run build:android          # Assemble signed Google Play .aab into mobile/builds/
-npm run build:all              # Build both iOS & Android sequentially
+npm run release:bump           # Increment ios.buildNumber and android.versionCode across app.json + package.json
+npm run build:ios              # Archive & export iOS App Store build (supports --clean, --open, --upload)
+npm run build:android          # Assemble signed Google Play .aab (--apk --debug-sign for local unsigned APK)
+npm run build:all -- --clean   # Clean-prebuild & assemble both iOS & Android sequentially
 ```
-See [`../docs/08-MOBILE-STORE-RELEASE.md`](../docs/08-MOBILE-STORE-RELEASE.md) for the complete App Store Connect & Google Play upload guide.
+See [`../docs/08-MOBILE-STORE-RELEASE.md`](../docs/08-MOBILE-STORE-RELEASE.md) for the Friends & Family rollout plan and App Store Connect / Google Play upload guide.
 
 ## Troubleshooting iOS Simulator & Android Emulator
 

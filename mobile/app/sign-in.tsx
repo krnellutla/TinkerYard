@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -27,6 +27,13 @@ export default function SignInScreen() {
   const [step, setStep] = useState<"email" | "otp">("email");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
 
   const handleRequestOtp = async () => {
     setError(null);
@@ -40,6 +47,7 @@ export default function SignInScreen() {
       await requestEmailOtp(apiBaseUrl, email);
       haptics.success();
       setStep("otp");
+      setResendCooldown(30);
     } catch (e) {
       haptics.error();
       setError(e instanceof Error ? e.message : "Could not send verification code.");
@@ -75,6 +83,9 @@ export default function SignInScreen() {
       await enterDemoMode();
       haptics.success();
       router.replace("/(tabs)");
+    } catch (e) {
+      haptics.error();
+      setError(e instanceof Error ? e.message : "Could not open offline demo.");
     } finally {
       setBusy(false);
     }
@@ -129,11 +140,15 @@ export default function SignInScreen() {
 
                 <TextInput
                   value={email}
-                  onChangeText={setEmail}
-                  placeholder="you@tinkeryard.dev"
+                  onChangeText={(v) => {
+                    setError(null);
+                    setEmail(v);
+                  }}
+                  placeholder="you@example.com"
                   placeholderTextColor={colors.muted}
                   keyboardType="email-address"
                   autoCapitalize="none"
+                  autoCorrect={false}
                   autoComplete="email"
                   style={[
                     styles.input,
@@ -156,7 +171,13 @@ export default function SignInScreen() {
               </>
             ) : (
               <>
-                <Pressable onPress={() => setStep("email")}>
+                <Pressable
+                  onPress={() => {
+                    setError(null);
+                    setOtp("");
+                    setStep("email");
+                  }}
+                >
                   <Text style={[typography.captionMedium, { color: colors.muted }]}>← Change email</Text>
                 </Pressable>
                 <Text style={[typography.h2, { color: colors.ink }]}>Enter 6-digit code</Text>
@@ -165,13 +186,16 @@ export default function SignInScreen() {
                 </Text>
                 <TextInput
                   value={otp}
-                  onChangeText={setOtp}
+                  onChangeText={(v) => {
+                    setError(null);
+                    setOtp(v);
+                  }}
                   placeholder="482910"
                   placeholderTextColor={colors.muted}
                   keyboardType="number-pad"
                   maxLength={6}
                   textContentType="oneTimeCode"
-                  autoComplete="sms-otp"
+                  autoComplete="one-time-code"
                   style={[
                     styles.input,
                     typography.h1,
@@ -193,6 +217,21 @@ export default function SignInScreen() {
                 >
                   <Text style={[typography.subhead, { color: colors.inkInverse }]}>
                     {busy ? "Verifying…" : "Verify & Continue"}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={handleRequestOtp}
+                  disabled={busy || resendCooldown > 0}
+                  style={styles.resendBtn}
+                >
+                  <Text
+                    style={[
+                      typography.captionMedium,
+                      { color: resendCooldown > 0 ? colors.muted : colors.ink },
+                    ]}
+                  >
+                    {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : "Resend 6-digit code"}
                   </Text>
                 </Pressable>
               </>
@@ -224,7 +263,7 @@ export default function SignInScreen() {
         </View>
 
         <Text style={[typography.caption, { color: colors.muted, textAlign: "center", marginTop: 20 }]}>
-          TallyBack Mobile · rpID: tinkeryard.dev
+          TallyBack Beta · Invite-only sync
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -239,6 +278,7 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, padding: 18, gap: 12 },
   input: { borderWidth: 1, minHeight: 48, paddingHorizontal: 14, fontSize: 16 },
   primaryBtn: { minHeight: 50, alignItems: "center", justifyContent: "center" },
+  resendBtn: { minHeight: 36, alignItems: "center", justifyContent: "center" },
   demoCard: { borderWidth: 1, borderStyle: "dashed", padding: 16, gap: 10, marginTop: 18 },
   demoBtn: {
     minHeight: 48,

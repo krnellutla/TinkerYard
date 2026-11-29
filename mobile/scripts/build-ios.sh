@@ -11,12 +11,14 @@ EXPORT_PLIST="$MOBILE_DIR/credentials/ios/ExportOptions.plist"
 MODE="archive"
 CLEAN_FLAG=""
 OPEN_AFTER=0
+UPLOAD_AFTER=0
 
 for arg in "$@"; do
   case "$arg" in
     --simulator) MODE="simulator" ;;
     --clean) CLEAN_FLAG="--clean" ;;
     --open) OPEN_AFTER=1 ;;
+    --upload) UPLOAD_AFTER=1 ;;
     *) echo "Unknown flag: $arg"; exit 1 ;;
   esac
 done
@@ -31,15 +33,18 @@ if ! command -v pod >/dev/null 2>&1; then
   exit 1
 fi
 
-export EXPO_PUBLIC_API_URL="${EXPO_PUBLIC_API_URL:-https://tinkeryard.dev}"
+export EXPO_PUBLIC_API_URL="${EXPO_PUBLIC_API_URL:-https://www.tinkeryard.dev}"
 
 cd "$MOBILE_DIR"
+
+echo "→ Running TypeScript pre-flight check..."
+npm run typecheck
 
 VERSION="$(node -e 'console.log(require("./app.json").expo.version)')"
 BUILD_NUM="$(node -e 'console.log(require("./app.json").expo.ios.buildNumber || 1)')"
 
-echo "→ Running expo prebuild for iOS (v$VERSION build $BUILD_NUM)..."
-npx expo prebuild --platform ios --no-install $CLEAN_FLAG
+echo "→ Running expo prebuild for iOS (v$VERSION build $BUILD_NUM · API=$EXPO_PUBLIC_API_URL)..."
+CI=1 npx expo prebuild --platform ios --no-install $CLEAN_FLAG
 
 echo "→ Installing CocoaPods..."
 (cd "$MOBILE_DIR/ios" && pod install)
@@ -71,21 +76,35 @@ if [ "$MODE" = "simulator" ]; then
   exit 0
 fi
 
+TEAM_ID="${APPLE_TEAM_ID:-}"
+if [ -z "$TEAM_ID" ] && [ -f "$EXPORT_PLIST" ]; then
+  TEAM_ID="$(/usr/libexec/PlistBuddy -c "Print :teamID" "$EXPORT_PLIST" 2>/dev/null || true)"
+fi
+if [ -z "$TEAM_ID" ] || [ "$TEAM_ID" = "YOUR_APPLE_TEAM_ID" ]; then
+  echo "✗ Apple Development Team ID is required to archive for App Store / TestFlight."
+  echo "  1. Run: npm run release:setup-signing"
+  echo "  2. Set <key>teamID</key> in $EXPORT_PLIST (or pass APPLE_TEAM_ID=...)."
+  exit 1
+fi
+
 ARCHIVE_PATH="$BUILDS_DIR/TallyBack-v${VERSION}-b${BUILD_NUM}.xcarchive"
 rm -rf "$ARCHIVE_PATH"
 
-echo "→ Archiving App Store release ($SCHEME)..."
+echo "→ Archiving App Store release ($SCHEME · Team $TEAM_ID)..."
 xcodebuild \
   -workspace "$WORKSPACE" \
   -scheme "$SCHEME" \
   -configuration Release \
   -sdk iphoneos \
   -archivePath "$ARCHIVE_PATH" \
+  DEVELOPMENT_TEAM="$TEAM_ID" \
+  CODE_SIGN_STYLE=Automatic \
   -allowProvisioningUpdates \
   archive
 
 echo "✓ iOS Archive ready: $ARCHIVE_PATH"
 
+IPA_FINAL=""
 if [ -f "$EXPORT_PLIST" ] && ! grep -q "YOUR_APPLE_TEAM_ID" "$EXPORT_PLIST"; then
   EXPORT_DIR="$BUILDS_DIR/TallyBack-v${VERSION}-b${BUILD_NUM}-ipa"
   rm -rf "$EXPORT_DIR"
@@ -101,12 +120,25 @@ if [ -f "$EXPORT_PLIST" ] && ! grep -q "YOUR_APPLE_TEAM_ID" "$EXPORT_PLIST"; the
     IPA_FINAL="$BUILDS_DIR/TallyBack-v${VERSION}-b${BUILD_NUM}.ipa"
     mv "$IPA_FOUND" "$IPA_FINAL"
     echo "✓ App Store .ipa ready: $IPA_FINAL ($(du -h "$IPA_FINAL" | awk '{print $1}'))"
-    echo "  Upload to TestFlight / App Store using Apple's Transporter app or: xcrun altool / Xcode Organizer."
   fi
-else
-  echo "! Skipping automatic .ipa export (Team ID not yet set in $EXPORT_PLIST)."
-  echo "  Opening or distributing via Xcode Organizer: open \"$ARCHIVE_PATH\""
-  if [ "$OPEN_AFTER" -eq 1 ]; then
-    open "$ARCHIVE_PATH"
+fi
+
+if [ "$UPLOAD_AFTER" -eq 1 ]; then
+  if [ -z "$IPA_FINAL" ] || [ ! -f "$IPA_FINAL" ]; then
+    echo "✗ Cannot upload: no exported .ipa found. Ensure $EXPORT_PLIST has your Team ID."
+    exit 1
   fi
+  if [ -z "${ASC_KEY_ID:-}" ] || [ -z "${ASC_ISSUER_ID:-}" ]; then
+    echo "✗ --upload requires ASC_KEY_ID and ASC_ISSUER_ID env vars (with AuthKey_<ASC_KEY_ID>.p8 in ~/.appstoreconnect/private_keys/)."
+    exit 1
+  fi
+  echo "→ Uploading $IPA_FINAL to App Store Connect / TestFlight..."
+  xcrun altool --upload-app --type ios -f "$IPA_FINAL" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+  echo "✓ TestFlight upload finished."
+elif [ -n "$IPA_FINAL" ]; then
+  echo "  Upload to TestFlight / App Store using Apple Transporter, Xcode Organizer, or re-run with --upload (ASC_KEY_ID/ASC_ISSUER_ID)."
+fi
+
+if [ "$OPEN_AFTER" -eq 1 ]; then
+  open "$ARCHIVE_PATH"
 fi
