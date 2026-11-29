@@ -7,6 +7,7 @@ import { runChecks } from "../src/lib/checks";
 import { DEMO_RECEIPTS, buildBangkokDemoEntries } from "../src/split/lib/demoData";
 import { PALAWAN_ITINERARY, PALAWAN_RECEIPTS, PALAWAN_ROUNDS, PALAWAN_TRIP, buildPalawanDemoEntries, itineraryText } from "../src/split/lib/demoPalawanData";
 import { buildDonutArcs, categoryBreakdown, currencyBreakdown, dailySpending, memberComparison, type CategorySlice } from "../src/split/lib/analytics";
+import { DEMO_TTL_DAYS, DEMO_TTL_MS, demoDaysLeft, demoDaysLeftFromExpiry, demoExpiresAt, isDemoExpired, isDemoGroupName } from "../src/split/lib/demoPolicy";
 import type { Expense, Member } from "../src/split/lib/types";
 
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
@@ -389,4 +390,25 @@ test("buildDonutArcs: single full circle and strictly non-overlapping multi-slic
       assert.ok(arcs[i].endAngle < arcs[i + 1].startAngle, `arc ${i} must end before arc ${i + 1} starts`);
     }
   }
+});
+
+test("demoPolicy: demo groups expire automatically after 14 days", () => {
+  assert.equal(DEMO_TTL_DAYS, 14);
+  assert.equal(isDemoGroupName("Bangkok Long Weekend 🇹🇭"), true);
+  assert.equal(isDemoGroupName("Palawan 8D7N · Puerto Princesa → El Nido → Coron 🇵🇭"), true);
+  assert.equal(isDemoGroupName("Flat 12B"), false);
+
+  const createdIso = "2026-11-01T00:00:00.000Z";
+  const createdMs = Date.parse(createdIso);
+  const expIso = demoExpiresAt(createdIso);
+  assert.equal(expIso, "2026-11-15T00:00:00.000Z");
+
+  assert.equal(isDemoExpired(createdIso, createdMs), false);
+  assert.equal(demoDaysLeft(createdIso, createdMs), 14);
+  assert.equal(isDemoExpired(createdIso, createdMs + 13 * 864e5), false);
+  assert.equal(demoDaysLeft(createdIso, createdMs + 13 * 864e5), 1);
+  assert.equal(isDemoExpired(createdIso, createdMs + DEMO_TTL_MS), true);
+  assert.equal(demoDaysLeft(createdIso, createdMs + DEMO_TTL_MS), 0);
+  assert.equal(isDemoExpired(createdIso, createdMs + 15 * 864e5), true);
+  assert.equal(demoDaysLeftFromExpiry(expIso!, createdMs + 10 * 864e5), 4);
 });

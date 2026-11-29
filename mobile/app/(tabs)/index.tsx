@@ -3,6 +3,7 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "rea
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { formatMoney } from "@tallyback/split/lib/money";
+import { demoDaysLeftFromExpiry } from "@tallyback/split/lib/demoPolicy";
 import { kindOf } from "@tallyback/split/lib/types";
 import { NewGroupModal } from "@/components/NewGroupModal";
 import { TabHeader } from "@/components/TabHeader";
@@ -236,13 +237,20 @@ export default function SplitHomeScreen() {
                     <Text style={[typography.cardTitle, { color: colors.ink }]} numberOfLines={1}>
                       {item.name}
                     </Text>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3, flexWrap: "wrap" }}>
                       <Text style={[typography.caption, { color: colors.muted }]}>
                         {item.members} members · {item.currency}
                       </Text>
                       {hasFx ? (
                         <View style={[styles.fxTag, { backgroundColor: colors.chipBg, borderRadius: radii.xs }]}>
                           <Text style={[typography.micro, { color: colors.ink }]}>SGD ↔ THB</Text>
+                        </View>
+                      ) : null}
+                      {item.demoExpiresAt ? (
+                        <View style={[styles.fxTag, { backgroundColor: colors.warnSoft, borderRadius: radii.xs }]}>
+                          <Text style={[typography.micro, { color: colors.warn }]}>
+                            Demo · {demoDaysLeftFromExpiry(item.demoExpiresAt)}d left
+                          </Text>
                         </View>
                       ) : null}
                     </View>
@@ -272,18 +280,23 @@ export default function SplitHomeScreen() {
         }}
         ListFooterComponent={
           activeSubView === "groups" ? (
-            <Pressable
-              onPress={handleLoadDemo}
-              style={[
-                styles.demoCta,
-                { backgroundColor: colors.card, borderColor: colors.line, borderRadius: radii.lg },
-              ]}
-            >
-              <Ionicons name="sparkles" size={18} color={colors.good} />
-              <Text style={[typography.subhead, { color: colors.ink }]}>
-                Load / Reset 5-friend Bangkok Demo (SGD ↔ THB)
+            <View style={{ gap: 6, marginTop: 4 }}>
+              <Pressable
+                onPress={handleLoadDemo}
+                style={[
+                  styles.demoCta,
+                  { backgroundColor: colors.card, borderColor: colors.line, borderRadius: radii.lg, marginTop: 0 },
+                ]}
+              >
+                <Ionicons name="sparkles" size={18} color={colors.good} />
+                <Text style={[typography.subhead, { color: colors.ink }]}>
+                  Load / Reset 5-friend Bangkok Demo (SGD ↔ THB)
+                </Text>
+              </Pressable>
+              <Text style={[typography.caption, { color: colors.muted, textAlign: "center" }]}>
+                Demo data auto-removes after 14 days.
               </Text>
-            </Pressable>
+            </View>
           ) : null
         }
       />

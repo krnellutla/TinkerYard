@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { debts, netBalances } from "@tallyback/split/lib/balances";
+import { demoExpiresAt, isDemoExpired, isDemoGroupName } from "@tallyback/split/lib/demoPolicy";
 import { splitAmount, type Amounts, type Split } from "@tallyback/split/lib/split";
 import type { Trip } from "@tallyback/split/lib/trip";
 import type {
@@ -74,7 +75,14 @@ function recomputeGroup(g: GroupDetail): GroupDetail {
   };
 }
 
-function deriveDashboard(groups: GroupDetail[], meEmail = "krishna@tinkeryard.dev"): Dashboard {
+interface StoredDemoPayload {
+  seededAt: string | null;
+  groups: GroupDetail[];
+}
+
+const isSeededDemo = (g: GroupDetail) => g.id.startsWith("demo-") || isDemoGroupName(g.name);
+
+function deriveDashboard(groups: GroupDetail[], demoExpiry: string | null, meEmail = "krishna@tinkeryard.dev"): Dashboard {
   const summaries: GroupSummary[] = groups.map((g) => ({
     id: g.id,
     name: g.name,
@@ -83,6 +91,7 @@ function deriveDashboard(groups: GroupDetail[], meEmail = "krishna@tinkeryard.de
     members: g.members.filter((m) => !m.removed).length,
     myBalance: g.balances[g.meId] ?? 0,
     updatedAt: g.expenses[0]?.createdAt ?? new Date().toISOString(),
+    demoExpiresAt: isSeededDemo(g) ? demoExpiry : null,
   }));
 
   const totals: Record<string, { owe: number; owed: number }> = {};
@@ -136,24 +145,44 @@ function deriveDashboard(groups: GroupDetail[], meEmail = "krishna@tinkeryard.de
 
 /**
  * Zero-setup Offline Demo client backed by shared `@tallyback/split/lib/*` math and AsyncStorage.
+ * Seeded demo groups automatically purge 14 days after creation (`DEMO_TTL_DAYS`).
  */
 export class DemoApiClient implements TallyBackClient {
   private groups: GroupDetail[] | null = null;
+  private seededAt: string | null = null;
 
   private async ensureLoaded(): Promise<GroupDetail[]> {
-    if (this.groups) return this.groups;
+    if (this.groups) {
+      if (this.seededAt && isDemoExpired(this.seededAt)) {
+        this.groups = this.groups.filter((g) => !isSeededDemo(g));
+        this.seededAt = null;
+        await this.persist();
+      }
+      return this.groups;
+    }
+
     try {
       const raw = await AsyncStorage.getItem(DEMO_STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as GroupDetail[];
+        const parsed = JSON.parse(raw) as GroupDetail[] | StoredDemoPayload;
         if (Array.isArray(parsed) && parsed.length > 0) {
+          this.seededAt = new Date().toISOString();
           this.groups = parsed.map(recomputeGroup);
+          await this.persist();
+          return this.groups;
+        }
+        if (parsed && !Array.isArray(parsed) && Array.isArray(parsed.groups)) {
+          const expired = parsed.seededAt ? isDemoExpired(parsed.seededAt) : false;
+          this.seededAt = expired ? null : parsed.seededAt;
+          this.groups = (expired ? parsed.groups.filter((g) => !isSeededDemo(g)) : parsed.groups).map(recomputeGroup);
+          if (expired) await this.persist();
           return this.groups;
         }
       }
     } catch {
       // Fall back to fresh Bangkok demo seed
     }
+    this.seededAt = new Date().toISOString();
     this.groups = buildDemoGroups().map(recomputeGroup);
     await this.persist();
     return this.groups;
@@ -161,19 +190,27 @@ export class DemoApiClient implements TallyBackClient {
 
   private async persist() {
     if (!this.groups) return;
-    await AsyncStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(this.groups)).catch(() => undefined);
+    const payload: StoredDemoPayload = { seededAt: this.seededAt, groups: this.groups };
+    await AsyncStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(payload)).catch(() => undefined);
+  }
+
+  private demoExpiry(): string | null {
+    return this.seededAt ? demoExpiresAt(this.seededAt) : null;
   }
 
   async getDashboard(): Promise<Dashboard> {
     const groups = await this.ensureLoaded();
-    return deriveDashboard(groups);
+    return deriveDashboard(groups, this.demoExpiry());
   }
 
   async getGroup(id: string): Promise<GroupDetail> {
     const groups = await this.ensureLoaded();
     const found = groups.find((g) => g.id === id);
     if (!found) throw new Error("Group not found in offline demo");
-    return found;
+    return {
+      ...found,
+      demoExpiresAt: isSeededDemo(found) ? this.demoExpiry() : null,
+    };
   }
 
   async createGroup(input: CreateGroupInput): Promise<{ id: string }> {
@@ -376,7 +413,10 @@ export class DemoApiClient implements TallyBackClient {
   }
 
   async resetDemo(): Promise<{ groupId: string }> {
-    this.groups = buildDemoGroups().map(recomputeGroup);
+    const current = this.groups ?? [];
+    const userGroups = current.filter((g) => !isSeededDemo(g));
+    this.seededAt = new Date().toISOString();
+    this.groups = [...buildDemoGroups(), ...userGroups].map(recomputeGroup);
     await this.persist();
     return { groupId: DEMO_GROUP_ID };
   }

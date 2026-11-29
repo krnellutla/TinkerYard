@@ -3,6 +3,7 @@
 import { Loading } from "@ui/ProgressRing";
 import { useEffect, useState } from "react";
 import { CURRENCIES, CURRENCY_NAMES, formatMoney } from "../lib/money";
+import { demoDaysLeftFromExpiry } from "../lib/demoPolicy";
 import { GROUP_KINDS, kindOf, type Activity, type Dashboard as DashboardData, type GroupKind } from "../lib/types";
 import type { BillDraft } from "../lib/fromBill";
 import { Avatar, ErrorNote, Sheet, Standing, Tabs, api, errorText, field, fieldBase, primary, secondary, when } from "./kit";
@@ -139,6 +140,7 @@ export function Dashboard({ onOpen, draft, onCancelDraft }: { onOpen: (id: strin
               <button type="button" onClick={() => loadDemo("bangkok")} disabled={!!seedingDemo} className={`${secondary} mt-2 w-full`}>
                 {seedingDemo === "bangkok" ? "Loading demo…" : "✨ Load 5-friend Bangkok Demo (SGD ↔ THB)"}
               </button>
+              <p className="mt-2 text-center text-[11px] text-muted">Demo data auto-removes after 14 days.</p>
             </div>
           </div>
         ) : (
@@ -151,7 +153,14 @@ export function Dashboard({ onOpen, draft, onCancelDraft }: { onOpen: (id: strin
                       {kindOf(g.kind).icon}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{g.name}</span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="block truncate font-medium">{g.name}</span>
+                        {g.demoExpiresAt && (
+                          <span className="shrink-0 rounded-full bg-warn-soft px-2 py-0.5 text-[10px] font-semibold text-warn">
+                            Demo · {demoDaysLeftFromExpiry(g.demoExpiresAt)}d left
+                          </span>
+                        )}
+                      </span>
                       <span className="text-xs text-muted">
                         {g.members} member{g.members === 1 ? "" : "s"} · {g.currency}
                       </span>
@@ -169,6 +178,7 @@ export function Dashboard({ onOpen, draft, onCancelDraft }: { onOpen: (id: strin
                 {seedingDemo === "bangkok" ? "Loading Bangkok Demo…" : "✨ Load / Reset Bangkok Demo (SGD ↔ THB)"}
               </button>
             </div>
+            <p className="text-center text-[11px] text-muted">Demo data auto-removes after 14 days.</p>
           </div>
         ))}
 

@@ -20,6 +20,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { currencyBreakdown } from "@tallyback/split/lib/analytics";
 import { debts, myShare, type Transfer } from "@tallyback/split/lib/balances";
 import { formatMoney, formatRate } from "@tallyback/split/lib/money";
+import { demoDaysLeftFromExpiry } from "@tallyback/split/lib/demoPolicy";
 import { tripLength, tripSummary } from "@tallyback/split/lib/trip";
 import { categoryOf, type Expense, type GroupDetail } from "@tallyback/split/lib/types";
 import {
@@ -70,6 +71,7 @@ export default function GroupDetailScreen() {
   const [settleOpen, setSettleOpen] = useState(false);
   const [settleSeed, setSettleSeed] = useState<Transfer | null>(null);
   const [commentText, setCommentText] = useState("");
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -97,9 +99,28 @@ export default function GroupDetailScreen() {
     [group?.expenses],
   );
 
+  const nameOf = useCallback(
+    (memberId: string) => group?.members.find((m) => m.id === memberId)?.name ?? "Someone",
+    [group?.members],
+  );
+
+  const filteredExpenses = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return liveExpenses;
+    return liveExpenses.filter((e) =>
+      [
+        e.description,
+        e.notes,
+        categoryOf(e.category).label,
+        ...Object.keys(e.paid).map(nameOf),
+        (e.amount / 100).toFixed(2),
+      ].some((txt) => txt.toLowerCase().includes(q)),
+    );
+  }, [liveExpenses, nameOf, query]);
+
   const sections = useMemo(() => {
     const map = new Map<string, Expense[]>();
-    for (const e of liveExpenses) {
+    for (const e of filteredExpenses) {
       const arr = map.get(e.date) ?? [];
       arr.push(e);
       map.set(e.date, arr);
@@ -107,7 +128,7 @@ export default function GroupDetailScreen() {
     return [...map.entries()]
       .sort((a, b) => b[0].localeCompare(a[0]))
       .map(([title, data]) => ({ title, data }));
-  }, [liveExpenses]);
+  }, [filteredExpenses]);
 
   const totalsStats = useMemo(() => {
     if (!group) return { groupTotal: 0, myShareTotal: 0, myPaidTotal: 0 };
@@ -125,11 +146,6 @@ export default function GroupDetailScreen() {
 
   const activeMembers = useMemo(
     () => (group?.members ?? []).filter((m) => !m.removed),
-    [group?.members],
-  );
-
-  const nameOf = useCallback(
-    (memberId: string) => group?.members.find((m) => m.id === memberId)?.name ?? "Someone",
     [group?.members],
   );
 
@@ -211,9 +227,14 @@ export default function GroupDetailScreen() {
             {group.name}
           </Text>
           <Text style={[typography.caption, { color: colors.muted }]} numberOfLines={1}>
-            {tripData
-              ? `${tripData.destination} · ${tripData.start.slice(5)} to ${tripData.end.slice(5)} · ${tripData.currency} → ${group.currency}`
-              : `${activeMembers.length} members · ${group.currency}`}
+            {[
+              tripData
+                ? `${tripData.destination} · ${tripData.start.slice(5)} to ${tripData.end.slice(5)} · ${tripData.currency} → ${group.currency}`
+                : `${activeMembers.length} members · ${group.currency}`,
+              group.demoExpiresAt ? `Demo · ${demoDaysLeftFromExpiry(group.demoExpiresAt)}d left` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </Text>
         </View>
 
@@ -378,6 +399,29 @@ export default function GroupDetailScreen() {
                   </Pressable>
                 </View>
               </View>
+
+              {liveExpenses.length > 5 ? (
+                <View
+                  style={[
+                    styles.searchBox,
+                    { backgroundColor: colors.card, borderColor: colors.line, borderRadius: radii.md, marginTop: 10 },
+                  ]}
+                >
+                  <Ionicons name="search" size={16} color={colors.muted} />
+                  <TextInput
+                    value={query}
+                    onChangeText={setQuery}
+                    placeholder="Search expenses"
+                    placeholderTextColor={colors.muted}
+                    style={[typography.body, { flex: 1, color: colors.ink, minHeight: 40 }]}
+                  />
+                  {query ? (
+                    <Pressable onPress={() => setQuery("")} hitSlop={8}>
+                      <Ionicons name="close-circle" size={16} color={colors.muted} />
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
             </View>
           }
           renderSectionHeader={({ section: { title } }) => (
@@ -542,10 +586,10 @@ export default function GroupDetailScreen() {
                       setSettleOpen(true);
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel="Settleup"
+                    accessibilityLabel="Settle up"
                     style={[styles.recordBtn, { backgroundColor: colors.ink, borderRadius: radii.md }]}
                   >
-                    <Text style={[typography.captionMedium, { color: colors.inkInverse }]}>Settleup</Text>
+                    <Text style={[typography.captionMedium, { color: colors.inkInverse }]}>Settle up</Text>
                   </Pressable>
                 </View>
               ))
@@ -1013,6 +1057,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 12,
+  },
+  searchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    minHeight: 44,
   },
   expRow: {
     borderWidth: 1,

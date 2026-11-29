@@ -19,13 +19,12 @@ import { haptics } from "@/utils/haptics";
 export default function SignInScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { apiBaseUrl, setApiBaseUrl, enterDemoMode, enterLiveMode, theme } = useApp();
+  const { apiBaseUrl, enterDemoMode, enterLiveMode, theme } = useApp();
   const { colors, typography, radii } = theme;
 
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [step, setStep] = useState<"email" | "otp">("email");
-  const [serverDraft, setServerDraft] = useState(apiBaseUrl);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,9 +37,7 @@ export default function SignInScreen() {
     }
     setBusy(true);
     try {
-      const target = serverDraft.trim() || "https://tinkeryard.dev";
-      setApiBaseUrl(target);
-      await requestEmailOtp(target, email);
+      await requestEmailOtp(apiBaseUrl, email);
       haptics.success();
       setStep("otp");
     } catch (e) {
@@ -60,8 +57,7 @@ export default function SignInScreen() {
     }
     setBusy(true);
     try {
-      const target = serverDraft.trim() || "https://tinkeryard.dev";
-      const session = await verifyEmailOtp(target, email, otp);
+      const session = await verifyEmailOtp(apiBaseUrl, email, otp);
       await enterLiveMode(session.email);
       haptics.success();
       router.replace("/(tabs)");
@@ -142,20 +138,6 @@ export default function SignInScreen() {
                   style={[
                     styles.input,
                     typography.body,
-                    { color: colors.ink, backgroundColor: colors.paper, borderColor: colors.line, borderRadius: radii.md },
-                  ]}
-                />
-
-                <Text style={[typography.micro, { color: colors.muted }]}>SERVER ORIGIN</Text>
-                <TextInput
-                  value={serverDraft}
-                  onChangeText={setServerDraft}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                  style={[
-                    styles.input,
-                    typography.monoSm,
                     { color: colors.ink, backgroundColor: colors.paper, borderColor: colors.line, borderRadius: radii.md },
                   ]}
                 />

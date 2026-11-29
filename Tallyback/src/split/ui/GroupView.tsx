@@ -4,6 +4,7 @@ import { Loading } from "@ui/ProgressRing";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { myShare } from "../lib/balances";
 import { CURRENCIES, CURRENCY_NAMES, formatMoney, formatRate } from "../lib/money";
+import { demoDaysLeftFromExpiry } from "../lib/demoPolicy";
 import { GROUP_KINDS, categoryOf, kindOf, type Expense, type GroupDetail, type GroupKind } from "../lib/types";
 import { ActivityList } from "./Dashboard";
 import { ExpenseForm, PaymentForm } from "./EntryForms";
@@ -100,9 +101,14 @@ export function GroupView({ id, onBack, draft, onDraftDone }: { id: string; onBa
   const owesMe = g.debts.filter((t) => t.to === g.meId);
   // Whose turn to pay for the next thing: whoever owes the group the most.
   const nextPayer = active.length > 1 && g.expenses.some((e) => !e.deleted) ? payOrder(active.map((m) => m.id), g.balances, lastPaidDates(g.expenses))[0] : null;
-  const headerSub = g.trip
-    ? `${g.trip.destination} · ${g.trip.start.slice(5)} to ${g.trip.end.slice(5)} · ${g.trip.currency} → ${g.currency}`
-    : `${active.length} members · ${g.currency}`;
+  const headerSub = [
+    g.trip
+      ? `${g.trip.destination} · ${g.trip.start.slice(5)} to ${g.trip.end.slice(5)} · ${g.trip.currency} → ${g.currency}`
+      : `${active.length} members · ${g.currency}`,
+    g.demoExpiresAt ? `Demo · ${demoDaysLeftFromExpiry(g.demoExpiresAt)}d left` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <section className="space-y-4 pb-24">
@@ -270,26 +276,18 @@ export function GroupView({ id, onBack, draft, onDraftDone }: { id: string; onBa
       {/* Thumb-reach actions above the tab bar: only shown on the Expenses tab so other tabs stay unobstructed. */}
       {ENABLE_BILL_SCAN && scan.inputs}
       {tab === "expenses" && !open && !g.tab && g.expenses.length > 0 && (
-        <div className="fixed right-4 z-30 flex items-center gap-2" style={{ bottom: "calc(var(--tabbar-h) + 16px)" }}>
-          {ENABLE_BILL_SCAN ? (
-            <>
-              <button onClick={() => setOpen({ kind: "add" })} aria-label="Add an expense by hand" className="flex h-14 w-14 items-center justify-center rounded-full border border-line bg-card text-2xl shadow-lg active:scale-95">
-                +
-              </button>
-              <button onClick={scan.takePhoto} className="flex h-14 items-center gap-2 rounded-full bg-ink pl-5 pr-6 font-semibold text-white shadow-lg active:scale-95">
-                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
-                  <circle cx="12" cy="13" r="3.5" />
-                </svg>
-                Scan receipt
-              </button>
-            </>
-          ) : (
-            <button onClick={() => setOpen({ kind: "add" })} className="flex h-14 items-center gap-2 rounded-full bg-ink px-6 font-semibold text-white shadow-lg active:scale-95">
-              <span className="text-xl leading-none" aria-hidden="true">+</span>
-              Add expense
+        <div className="fixed right-4 z-30 flex items-center gap-3" style={{ bottom: "calc(var(--tabbar-h) + 16px)" }}>
+          {ENABLE_BILL_SCAN && (
+            <button onClick={scan.takePhoto} aria-label="Scan receipt" className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-card text-ink shadow-lg active:scale-95">
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+                <circle cx="12" cy="13" r="3.5" />
+              </svg>
             </button>
           )}
+          <button onClick={() => setOpen({ kind: "add" })} aria-label="Add expense" className="flex h-12 w-12 items-center justify-center rounded-full bg-ink text-2xl font-medium leading-none text-white shadow-lg active:scale-95">
+            +
+          </button>
         </div>
       )}
 
@@ -510,7 +508,7 @@ function Balances({
                   onClick={() => onPay(t)}
                   className="min-h-9 shrink-0 rounded-xl bg-ink px-3.5 text-xs font-semibold text-white active:scale-[.98]"
                 >
-                  Settleup
+                  Settle up
                 </button>
               </li>
             ))}

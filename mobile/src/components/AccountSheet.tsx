@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import React from "react";
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -14,8 +14,6 @@ export function AccountSheet() {
     setAccountSheetOpen,
     mode,
     userEmail,
-    apiBaseUrl,
-    setApiBaseUrl,
     billScanEnabled,
     setBillScanEnabled,
     themePreference,
@@ -25,7 +23,6 @@ export function AccountSheet() {
     theme,
   } = useApp();
   const { colors, typography, radii } = theme;
-  const [urlDraft, setUrlDraft] = useState(apiBaseUrl);
 
   const initials = (userEmail[0] ?? "K").toUpperCase();
 
@@ -155,57 +152,28 @@ export function AccountSheet() {
               />
             </View>
 
-            {/* Server URL */}
-            <View style={{ gap: 6 }}>
-              <Text style={[typography.micro, { color: colors.muted }]}>TINKERYARD SERVER URL (LIVE MODE)</Text>
-              <View style={styles.urlRow}>
-                <TextInput
-                  value={urlDraft}
-                  onChangeText={setUrlDraft}
-                  onBlur={() => setApiBaseUrl(urlDraft.trim() || "https://tinkeryard.dev")}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                  style={[
-                    styles.urlInput,
-                    typography.monoSm,
-                    {
-                      color: colors.ink,
-                      backgroundColor: colors.paper,
-                      borderColor: colors.line,
-                      borderRadius: radii.md,
-                    },
-                  ]}
-                />
-                <Pressable
-                  onPress={() => {
-                    haptics.light();
-                    setApiBaseUrl(urlDraft.trim() || "https://tinkeryard.dev");
-                  }}
-                  style={[styles.applyBtn, { backgroundColor: colors.ink, borderRadius: radii.md }]}
-                >
-                  <Text style={[typography.captionMedium, { color: colors.inkInverse }]}>Save</Text>
-                </Pressable>
-              </View>
-            </View>
-
             {/* Actions */}
-            <Pressable
-              onPress={async () => {
-                haptics.success();
-                await enterDemoMode();
-                close();
-              }}
-              style={[
-                styles.actionBtn,
-                { backgroundColor: colors.goodSoft, borderColor: colors.good, borderRadius: radii.md },
-              ]}
-            >
-              <Ionicons name="sparkles" size={18} color={colors.good} />
-              <Text style={[typography.subhead, { color: colors.good }]}>
-                Reset 5-Friend Bangkok Demo (SGD ↔ THB)
+            <View style={{ gap: 6 }}>
+              <Pressable
+                onPress={async () => {
+                  haptics.success();
+                  await enterDemoMode();
+                  close();
+                }}
+                style={[
+                  styles.actionBtn,
+                  { backgroundColor: colors.goodSoft, borderColor: colors.good, borderRadius: radii.md },
+                ]}
+              >
+                <Ionicons name="sparkles" size={18} color={colors.good} />
+                <Text style={[typography.subhead, { color: colors.good }]}>
+                  Reset 5-Friend Bangkok Demo (SGD ↔ THB)
+                </Text>
+              </Pressable>
+              <Text style={[typography.caption, { color: colors.muted, textAlign: "center" }]}>
+                Demo data auto-removes after 14 days.
               </Text>
-            </Pressable>
+            </View>
 
             <Pressable
               onPress={() => {
@@ -306,23 +274,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 12,
     borderWidth: 1,
-  },
-  urlRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  urlInput: {
-    flex: 1,
-    minHeight: 44,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    fontSize: 14,
-  },
-  applyBtn: {
-    minHeight: 44,
-    paddingHorizontal: 14,
-    alignItems: "center",
-    justifyContent: "center",
   },
   actionBtn: {
     minHeight: 48,
