@@ -18,6 +18,19 @@ npm start         # Scan QR in Expo Go on your phone
 npm run web       # Instant browser preview (no simulator required)
 ```
 
+## Local Production Builds (Zero EAS)
+Build iOS `.xcarchive`/`.ipa` and Google Play `.aab` bundles directly on your Mac with Xcode and Gradle:
+```bash
+cd mobile
+npm run release:doctor         # Check Xcode, CocoaPods, JDK 17/21, Android SDK, and signing keys
+npm run release:setup-signing  # One-time Play Store keystore (.jks) & iOS ExportOptions.plist
+npm run release:bump           # Increment ios.buildNumber and android.versionCode in app.json
+npm run build:ios              # Archive & export iOS App Store build into mobile/builds/
+npm run build:android          # Assemble signed Google Play .aab into mobile/builds/
+npm run build:all              # Build both iOS & Android sequentially
+```
+See [`../docs/08-MOBILE-STORE-RELEASE.md`](../docs/08-MOBILE-STORE-RELEASE.md) for the complete App Store Connect & Google Play upload guide.
+
 ## Troubleshooting iOS Simulator & Android Emulator
 
 ### 1. Instant Preview (No Simulator Required)

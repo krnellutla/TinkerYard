@@ -1,5 +1,5 @@
 import React from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -190,6 +190,20 @@ export function AccountSheet() {
               <Text style={[typography.subhead, { color: colors.ink }]}>
                 {mode === "demo" ? "Sign in to Live Server (Email OTP)" : "Switch Account"}
               </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                haptics.light();
+                Linking.openURL("https://tinkeryard.dev/privacy").catch(() => undefined);
+              }}
+              style={[
+                styles.actionBtn,
+                { backgroundColor: colors.paper, borderColor: colors.line, borderRadius: radii.md },
+              ]}
+            >
+              <Ionicons name="shield-checkmark-outline" size={18} color={colors.ink} />
+              <Text style={[typography.subhead, { color: colors.ink }]}>Privacy Policy &amp; Data Deletion</Text>
             </Pressable>
 
             {mode === "live" ? (

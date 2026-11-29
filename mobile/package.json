@@ -8,7 +8,15 @@
     "ios": "expo start --ios --localhost",
     "android": "ANDROID_HOME=\"$HOME/Library/Android/sdk\" PATH=\"$HOME/Library/Android/sdk/emulator:$HOME/Library/Android/sdk/platform-tools:$PATH\" expo start --android",
     "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "release:doctor": "bash ./scripts/doctor.sh",
+    "release:setup-signing": "bash ./scripts/setup-signing.sh",
+    "release:bump": "node ./scripts/bump-version.mjs",
+    "build:ios": "bash ./scripts/build-ios.sh",
+    "build:ios:sim": "bash ./scripts/build-ios.sh --simulator",
+    "build:android": "bash ./scripts/build-android.sh",
+    "build:android:apk": "bash ./scripts/build-android.sh --apk",
+    "build:all": "bash ./scripts/build-all.sh"
   },
   "dependencies": {
     "@expo/metro-runtime": "~5.0.4",

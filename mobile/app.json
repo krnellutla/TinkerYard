@@ -5,14 +5,41 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "tallyback",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
-      "backgroundColor": "#F6F4EF"
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#1C1B19"
     },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "dev.tinkeryard.tallyback",
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyTrackingDomains": [],
+        "NSPrivacyCollectedDataTypes": [
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeEmailAddress",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          }
+        ],
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+          }
+        ]
+      },
       "associatedDomains": [
         "applinks:tinkeryard.dev",
         "webcredentials:tinkeryard.dev"
@@ -20,8 +47,10 @@
     },
     "android": {
       "package": "dev.tinkeryard.tallyback",
+      "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#F6F4EF"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1C1B19"
       },
       "intentFilters": [
         {
@@ -37,6 +66,9 @@
           "category": ["BROWSABLE", "DEFAULT"]
         }
       ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
     },
     "plugins": ["expo-router", "expo-secure-store"],
     "experiments": {

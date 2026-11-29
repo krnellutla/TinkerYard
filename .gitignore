@@ -48,3 +48,7 @@ mobile/*.p12
 mobile/*.key
 mobile/*.mobileprovision
 mobile/*.orig.*
+mobile/builds/
+mobile/credentials/
+mobile/*.keystore
+mobile/keystore.properties

@@ -5,7 +5,7 @@
 > 1. **No Review Scout:** Review Scout is excluded from the mobile app. The app is 100% dedicated to **TallyBack**, backed by TinkerYard's passwordless Passkey/OTP auth and RBAC ([`Auth/`](../Auth)).
 > 2. **Split-First Shipping Mode (`ENABLE_BILL_SCAN = false`):** Mobile ships in **Split-First** mode with a **3-tab thumb-zone bottom bar (`🤝 Groups` | `👥 Friends` | `⚡ Activity`)**, emphasizing group expense splitting, multi-currency trips (`SGD ↔ THB`), itemized receipt allocation (with non-drinker `🍺` exclusion), and visual analytics.
 > 3. **Reversible `Bills` Module (`ENABLE_BILL_SCAN = true`):** All receipt-auditing & dispute flows (`Bills`) remain intact behind `ENABLE_BILL_SCAN`. Flipping the flag switches the shell to a compact **icon-only** 2-tab bar (Receipt / Split icons without text labels), an icon-only Split sub-nav bar, and an icon-only Camera FAB to maximize vertical reading space without rewriting backend or shared logic.
-> 4. **Isolated `mobile/` Build Folder:** The Expo SDK 53 app lives in a **separate top-level `mobile/` folder** with its own `package.json`, `tsconfig.json`, `app.json`, and `eas.json` so mobile builds never affect root Next.js web builds or Vercel deployments.
+> 4. **Isolated `mobile/` Build Folder:** The Expo SDK 53 app lives in a **separate top-level `mobile/` folder** with its own `package.json`, `tsconfig.json`, `app.json`, and local `scripts/` (`xcodebuild` + Gradle) so mobile builds are 100% free and never affect root Next.js web builds or Vercel deployments.
 >
 > **Core Principle Preserved ("AI Reads, Code Decides"):** 100% of TallyBack's deterministic arithmetic, itemized receipt allocation, FX conversion, analytics aggregation, simplified debt resolution, bill tax validation, and RBAC policy live in pure, zero-DOM TypeScript modules ([`split.ts`](../Tallyback/src/split/lib/split.ts), [`balances.ts`](../Tallyback/src/split/lib/balances.ts), [`money.ts`](../Tallyback/src/split/lib/money.ts), [`analytics.ts`](../Tallyback/src/split/lib/analytics.ts), [`fromBill.ts`](../Tallyback/src/split/lib/fromBill.ts), [`checks.ts`](../Tallyback/src/lib/checks.ts), [`message.ts`](../Tallyback/src/lib/message.ts), [`policy.ts`](../Auth/src/policy.ts)). `mobile/` imports these exact files directly on-device so iOS, Android, and Web never drift by a single cent.
 
@@ -20,7 +20,7 @@
 | **Flagged Navigation (`ENABLE_BILL_SCAN = true`)** | **Icon-Only 2-Tab Bar** (Receipt \| Split icons) + compact icon-only Split sub-nav & Camera FAB | Eliminates redundant text labels when both modules are active so bills, balances, and groups keep maximum reading space. |
 | **Group Analytics Split** | **Dedicated `Trip` Tab (`C6`)** separate from **`Totals` (`C5`)** | `Totals` focuses on **spending & member fairness** (KPI tiles, Category Donut Ring, Paid vs. Fair Share). `Trip` focuses on **time & FX** (Trip banner, Daily & Cumulative Spend, SGD vs. THB Currency Exposure). |
 | **Account & Admin** | **Top-Right `(K)` Avatar** → Native `AccountSheet` | Keeps bottom tabs clean while giving 1-tap access to Passkeys, Sign Out, and (for admins) the People dashboard. |
-| **Mobile Codebase Isolation** | **Separate `mobile/` Folder** | Keeps React Native / Expo dependencies, Metro config, and EAS build artifacts completely decoupled from the Next.js App Router web app. |
+| **Mobile Codebase Isolation** | **Separate `mobile/` Folder** | Keeps React Native / Expo dependencies, Metro config, and local native build scripts completely decoupled from the Next.js App Router web app. |
 
 ### 2. Audit of Existing Web Modules → Native Mobile Upgrades
 | Module | Current Web/PWA Implementation | Native Mobile Upgrade (`mobile/`) |
@@ -44,8 +44,8 @@ TinkerYard/
 ├── Tallyback/               # Shared pure TS financial/split/analytics/check engines
 ├── docs/                    # Documentation Bible (including this plan)
 └── mobile/                  # <-- SEPARATE MOBILE BUILD FOLDER (Expo SDK 53)
-    ├── app.json             # iOS bundleId, Android package, Associated Domains, Deep Links
-    ├── eas.json             # EAS Build profiles (development, preview, production)
+    ├── app.json             # iOS bundleId, Android package, privacyManifests, icons, Deep Links
+    ├── scripts/             # Local Xcode & Gradle release automation (doctor, setup-signing, bump, build-ios/android)
     ├── metro.config.js      # watchFolders: ['../Tallyback/src', '../Auth/src']
     ├── package.json         # Isolated Expo / RN / NativeWind / react-native-svg deps
     ├── tsconfig.json        # Path aliases: @tallyback/* -> ../Tallyback/src/*, @signin/* -> ../Auth/src/*
