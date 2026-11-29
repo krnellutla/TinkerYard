@@ -96,3 +96,16 @@ Tap **+ Add Expense** inside a group and pick whoever paid (supports **multiple 
 
 - **Mobile Phones (iOS / Android):** Bottom-docked navigation and sheets tailored for one-handed thumb reach, respecting notch and Home Indicator safe areas (`100dvh`), and `16px+` inputs to avoid Safari auto-zoom.
 - **iPad & Desktop:** Expands automatically into side-by-side panes (bill photo beside extracted line items; group list beside active ledger & debt summary) without losing state.
+
+---
+
+## 6. TallyBack Native Mobile App (Friends & Family Beta)
+
+- **Installing the Beta:**
+  - **iPhone:** Install via your Apple **TestFlight** invite link.
+  - **Android:** Opt in and install via your **Google Play** Closed Testing link (ensuring automatic updates).
+- **Offline Demo vs. Live Sync:**
+  - Opening the app for the first time loads the **5-Friend Bangkok Demo (`SGD ↔ THB`)** locally with zero sign-in required. Demo data auto-removes after **14 days**.
+  - Tap **Sign in** in the top demo banner (or the top-right profile button → **Sign in to Live Server**) and enter your allow-listed email + 6-digit OTP code to sync real groups across iOS, Android, and Web.
+- **Sending Beta Feedback:**
+  - Tap the top-right profile avatar → **Send Beta Feedback / Report Bug** to submit bug notes, ideas, or praise directly to the team (app version/build and device OS are attached automatically for bug reports).

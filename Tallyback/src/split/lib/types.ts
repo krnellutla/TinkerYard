@@ -90,6 +90,7 @@ export interface GroupSummary {
   members: number;
   myBalance: number; // + you are owed, − you owe
   updatedAt: string;
+  demoExpiresAt?: string | null;
 }
 
 // Someone you share a group with, and where you stand with them across every group.
@@ -127,4 +128,5 @@ export interface GroupDetail {
   debts: Transfer[];
   trip: Trip | null;
   tab: RoundsTab | null; // rounds in progress at a bar
+  demoExpiresAt?: string | null;
 }

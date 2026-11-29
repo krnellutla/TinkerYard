@@ -102,17 +102,17 @@ export function Standing({ cents, currency, you = true, className = "" }: { cent
   );
 }
 
-// A segmented control: the active segment is a light chip, so the dark balance card stays the one dark block.
+// A segmented control matching the mobile 4-segment track.
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string }[]; value: T; onChange: (t: T) => void }) {
   return (
-    <div role="tablist" className="flex gap-1 rounded-full bg-line/60 p-1 text-sm">
+    <div role="tablist" className="flex gap-1 rounded-2xl border border-line bg-card p-1 text-xs">
       {tabs.map((t) => (
         <button
           key={t.id}
           role="tab"
           aria-selected={value === t.id}
           onClick={() => onChange(t.id)}
-          className={`h-10 min-w-0 flex-1 truncate rounded-full px-2 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ink ${value === t.id ? "bg-card text-ink shadow-sm" : "text-muted hover:text-ink"}`}
+          className={`h-9 min-w-0 flex-1 truncate rounded-xl px-2 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ink ${value === t.id ? "bg-ink text-white" : "text-muted hover:text-ink"}`}
         >
           {t.label}
         </button>

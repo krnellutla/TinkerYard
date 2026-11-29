@@ -2,7 +2,7 @@
 
 > Combined plan from three reviews: **product** (scope, pricing, metrics), **UX** (flows, trust, consent) and **senior architecture** (code reuse, AI pipeline, data, payments).
 > Where the reviewers disagreed, the decision taken here is marked **Decision**.
-> Scope, pricing and the AI design in this document take precedence over [07 — Mobile Design Plan](./07-MOBILE-DESIGN-PLAN.md). Doc 07 is still the reference for the screen catalogue.
+> This is the planning document: product scope, pricing and the offline AI design. What the `mobile/` app actually ships today is described in [07 — Mobile Design Plan](./07-MOBILE-DESIGN-PLAN.md) and [08 — Mobile Store Release](./08-MOBILE-STORE-RELEASE.md); where they differ, the code and those two docs are current.
 > Prices, store fees, AI costs and model sizes are estimates. Re-check them before committing money.
 
 ---

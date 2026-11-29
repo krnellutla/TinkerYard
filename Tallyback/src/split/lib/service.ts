@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { insert, select, update, type Row } from "./db";
 import { debts, myShare, netBalances, type Entry } from "./balances";
-import { CURRENCIES, formatMoney, isSpendCurrency, matchesConversion } from "./money";
+import { formatMoney, isSpendCurrency, matchesConversion } from "./money";
 import { ratesFor } from "./fx";
 import { describeChanges } from "./changes";
 import { nextRound, payOrder, type RoundsTab, type Turn } from "./turns";
@@ -10,7 +10,9 @@ import { checkPaid, splitAmount, type Amounts, type Split } from "./split";
 import { findBill, streamBillPhoto } from "@tallyback/lib/store";
 import { receiptActivity, receiptDecision } from "./receipt";
 import { dueRepeats, nextRepeat, REPEATS, type Repeat } from "./repeat";
-import { CATEGORIES, GROUP_KINDS, type Activity, type Comment, type Dashboard, type Expense, type Friend, type GroupDetail, type GroupKind, type Member } from "./types";
+import { demoExpiresAt, isDemoExpired, isDemoGroupName } from "./demoPolicy";
+import { groupIn, groupPatch, memberIn } from "./groupSchema";
+import { CATEGORIES, type Activity, type Comment, type Dashboard, type Expense, type Friend, type GroupDetail, type GroupKind, type Member } from "./types";
 
 // Everything the Split tab does, with the rules in one place. Identity always comes from the session (Me),
 // never from the request body. You can see a group when you're one of its members: added by your
@@ -42,26 +44,6 @@ const nameFromEmail = (email: string) => {
 
 // ---- input shapes ----
 const enumOf = <T extends string>(ids: readonly T[]) => z.enum(ids as unknown as [T, ...T[]]);
-const memberIn = z.object({
-  name: z.string().trim().min(1, "Every member needs a name.").max(60),
-  email: z.union([z.literal(""), z.string().trim().toLowerCase().email("That email doesn't look right.").max(200)]).optional(),
-});
-const groupIn = z.object({
-  name: z.string().trim().min(1, "Give the group a name.").max(80),
-  kind: enumOf(GROUP_KINDS.map((k) => k.id)),
-  currency: enumOf(CURRENCIES),
-  myName: z.string().trim().max(60).optional(),
-  members: z.array(memberIn).max(50).default([]),
-});
-const tripIn = z
-  .object({
-    destination: z.string().trim().min(1, "Where are you going?").max(80),
-    start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the first day."),
-    end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the last day."),
-    currency: z.string().refine(isSpendCurrency, "That currency isn't supported."),
-  })
-  .refine((t) => t.end >= t.start, "The trip can't end before it starts.");
-const groupPatch = groupIn.omit({ members: true, myName: true }).partial().extend({ simplify: z.boolean().optional(), trip: tripIn.nullable().optional() });
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.");
 const cents = z.number().int().positive("Enter an amount above zero.").max(1e12);
 const expenseIn = z.object({
@@ -162,6 +144,19 @@ async function myMemberships(me: Me): Promise<Row[]> {
   return mine;
 }
 
+async function purgeExpiredDemos(rows: Row[]): Promise<Row[]> {
+  const active: Row[] = [];
+  const t = now();
+  for (const g of rows) {
+    if (!g.deleted_at && isDemoGroupName(String(g.name)) && isDemoExpired(String(g.created_at))) {
+      await update("sb_groups", { id: String(g.id) }, { deleted_at: t });
+      continue;
+    }
+    active.push(g);
+  }
+  return active;
+}
+
 // A group you can see, its members, and which one is you. "Not found" for anything else, so
 // nobody can probe which groups exist.
 async function load(groupId: string, me: Me) {
@@ -169,6 +164,10 @@ async function load(groupId: string, me: Me) {
   if (!ID.test(groupId)) throw missing;
   const [g] = await select("sb_groups", { id: groupId, deleted_at: null });
   if (!g) throw missing;
+  if (isDemoGroupName(String(g.name)) && isDemoExpired(String(g.created_at))) {
+    await update("sb_groups", { id: groupId }, { deleted_at: now() });
+    throw missing;
+  }
   const members = await select("sb_members", { group_id: groupId }, { by: "created_at" });
   const active = members.filter((m) => !m.removed_at);
   const mine = active.find((m) => m.user_id === me.id) ?? active.find((m) => !m.user_id && m.email === lower(me.email));
@@ -244,10 +243,10 @@ export async function dashboard(me: Me): Promise<Dashboard> {
     select("sb_members", { group_id: ids }),
     select("sb_expenses", { group_id: ids, deleted_at: null }),
   ]);
-  const groups = all.filter((g) => !g.deleted_at);
+  const groups = await purgeExpiredDemos(all.filter((g) => !g.deleted_at));
   const monthAgo = new Date(Date.now() - 30 * 864e5).toISOString();
   out.deleted = all
-    .filter((g) => g.deleted_at && String(g.deleted_at) > monthAgo)
+    .filter((g) => g.deleted_at && String(g.deleted_at) > monthAgo && !isDemoGroupName(String(g.name)))
     .map((g) => ({ id: String(g.id), name: String(g.name), deletedAt: String(g.deleted_at) }))
     .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
   const currencyOf = (gid: string) => String(all.find((g) => String(g.id) === gid)?.currency ?? "");
@@ -272,6 +271,7 @@ export async function dashboard(me: Me): Promise<Dashboard> {
       members: gMembers.filter((m) => !m.removed_at).length,
       myBalance: net[myId] ?? 0,
       updatedAt: String(g.updated_at),
+      demoExpiresAt: isDemoGroupName(String(g.name)) ? demoExpiresAt(String(g.created_at)) : null,
     });
 
     // Everyone you share the group with is a friend, even when you're even. The same person in two
@@ -342,6 +342,7 @@ export async function groupDetail(groupId: string, me: Me): Promise<GroupDetail>
     debts: debts(entries, !!g.simplify),
     trip: (g.trip as GroupDetail["trip"]) ?? null,
     tab: openTab ? toTab(openTab) : null,
+    demoExpiresAt: isDemoGroupName(String(g.name)) ? demoExpiresAt(String(g.created_at)) : null,
   };
 }
 
@@ -366,10 +367,11 @@ export async function createGroup(me: Me, body: unknown): Promise<string> {
   if (new Set(emails).size !== emails.length) throw new Problem(400, "Two members have the same email.");
   const id = uuid();
   const myName = input.myName || nameFromEmail(me.email);
-  await insert("sb_groups", { id, name: input.name, kind: input.kind, currency: input.currency, simplify: true, created_by: me.id, created_at: now(), updated_at: now(), deleted_at: null });
+  await insert("sb_groups", { id, name: input.name, kind: input.kind, currency: input.currency, simplify: true, trip: input.trip ?? null, created_by: me.id, created_at: now(), updated_at: now(), deleted_at: null });
   await insert("sb_members", { id: uuid(), group_id: id, name: myName, email: myEmail, user_id: me.id, created_at: now(), removed_at: null });
   for (const m of others) await insert("sb_members", { id: uuid(), group_id: id, name: m.name, email: m.email || null, user_id: null, created_at: now(), removed_at: null });
   await log(id, me, myName, `created the group${others.length ? ` with ${others.map((m) => m.name).join(", ")}` : ""}`);
+  if (input.trip) await log(id, me, myName, `set the trip: ${input.trip.destination}, ${input.trip.start} to ${input.trip.end}`);
   return id;
 }
 
@@ -672,7 +674,8 @@ export async function addComment(groupId: string, expenseId: string, me: Me, bod
 export async function recentActivity(me: Me, limit = 100): Promise<Activity[]> {
   const ids = [...new Set((await myMemberships(me)).map((m) => String(m.group_id)))];
   if (!ids.length) return [];
-  const [groups, rows] = await Promise.all([select("sb_groups", { id: ids, deleted_at: null }), select("sb_activity", { group_id: ids }, { by: "created_at", desc: true, limit })]);
+  const [rawGroups, rows] = await Promise.all([select("sb_groups", { id: ids, deleted_at: null }), select("sb_activity", { group_id: ids }, { by: "created_at", desc: true, limit })]);
+  const groups = await purgeExpiredDemos(rawGroups);
   const names = new Map(groups.map((g) => [String(g.id), String(g.name)]));
   return rows.filter((a) => names.has(String(a.group_id))).map((a) => toActivity(a, names.get(String(a.group_id))!, me));
 }

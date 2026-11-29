@@ -5,6 +5,7 @@ import { memoryAdapter } from "better-auth/adapters/memory";
 import { getMigrations } from "better-auth/db/migration";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { magicLink } from "better-auth/plugins/magic-link";
+import { bearer } from "better-auth/plugins/bearer";
 import { passkey } from "@better-auth/passkey";
 import { Pool } from "pg";
 import { accessFor } from "./access";
@@ -46,6 +47,7 @@ function buildOptions() {
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
     plugins: [
+      bearer(),
       emailOTP({
         otpLength: 6,
         expiresIn: 10 * 60,

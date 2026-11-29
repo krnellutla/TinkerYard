@@ -38,8 +38,8 @@ All routes below are exported from `Auth/src/admin.ts`, `Auth/src/inviteApi.ts`,
 
 ### 2.1 Better Auth Core (`GET|POST /api/auth/[...all]`)
 - **Implementation:** `toNextJsHandler(getAuth())` (`Auth/src/auth.ts`).
-- **Capabilities:** Email OTP (`emailOTP`: 6-digit code, `expiresIn: 600`s, `allowedAttempts: 3`, hashed OTPs), Magic Link (`magicLink`), WebAuthn Passkeys (`passkey()` with `residentKey: "required"`), 30-day sessions with 5-minute cookie cache (`cookieCache.maxAge: 300`).
-- **Sign-in Gate:** `databaseHooks.user.create.before` and `session.create.before` enforce that only users permitted by `resolveAccess(email, settings, record)` can create accounts or sessions.
+- **Capabilities:** Email OTP (`emailOTP`: 6-digit code, `expiresIn: 600`s, `allowedAttempts: 3`, hashed OTPs), Magic Link (`magicLink`), Better Auth `bearer()` plugin (issues `set-auth-token` response header on sign-in and accepts `Authorization: Bearer <token>` alongside cookies for native mobile clients), WebAuthn Passkeys (`passkey()` with `residentKey: "required"`), and 30-day sessions with 5-minute cookie cache (`cookieCache.maxAge: 300`).
+- **Sign-in Gate:** `before` hook + `databaseHooks.user.create.before` and `session.create.before` enforce that only users permitted by `resolveAccess(email, settings, record)` can create accounts or sessions.
 
 ### 2.2 Current User Access (`GET /api/access`)
 - **Auth:** `signedInUser(req)` (`401` if signed out).
@@ -89,13 +89,14 @@ All routes below are exported from `Auth/src/admin.ts`, `Auth/src/inviteApi.ts`,
 - **Zod Schema:**
   ```ts
   z.object({
-    app: z.enum(["Tinkeryard", "TallyBack", "Review Scout"]),
-    note: z.string().trim().min(3).max(4000),
-    page: z.string().trim().max(200).default(""),
-    kind: z.enum(["bug", "idea", "other"]).default("idea"),
+    app: z.string().refine(isAppId), // e.g. "tallyback" | "reviewscout"
+    mood: z.number().int().min(1).max(5).nullable().default(null),
+    kind: z.enum(["idea", "problem", "praise"]),
+    message: z.string().trim().min(1).max(2000),
+    page: z.string().max(300).default(""), // mobile sends /mobile/v<ver>-b<build>/<os>
   })
   ```
-- **200 Response:** `{ ok: true }` (persists row + emails `FEEDBACK_EMAIL` best-effort via Resend).
+- **200 Response:** `{ ok: true }` (rate-limited at `20` submissions/day per user; persists row + emails `FEEDBACK_EMAIL` best-effort via Resend).
 
 ---
 
@@ -105,7 +106,7 @@ All Bill Audit routes require `appUser(req, "tallyback")` and scope records via 
 
 | Method & Path | Handler | Purpose & Contract |
 | --- | --- | --- |
-| `POST /api/tallyback/scan` | `Tallyback/src/api/scan.ts` | Multipart (`image` or `files`[] + optional `deviceId`) or JSON (`{ files, deviceId }`). Max **3 photos**, **8 MB** per file (`image/*`, non-empty). Runs vision OCR, arithmetic checks, uploads image to Vercel Blob (if `BLOB_READ_WRITE_TOKEN` set), saves `bills` + `line_items` + `findings`. Returns `{ billId, saved, persisted, extraction, photoUrl, lineIds, findingDbIds, result, quota }` (`503` if no LLM keys configured, `422` if unreadable/no totals, `429` if all models quota-limited, `400` on validation/size errors). |
+| `POST /api/tallyback/scan` | `Tallyback/src/api/scan.ts` | Multipart (`image` or `files`[] + optional `deviceId`) or JSON (`{ files, deviceId }`). Max **4 MB** upload payload (`image/jpeg`, `image/png`, `image/webp`, `image/heic`, `image/heif`, `application/pdf`; non-empty). Runs vision OCR, arithmetic checks, uploads image to Vercel Blob (if `BLOB_READ_WRITE_TOKEN` set), saves `bills` + `line_items` + `findings`. Returns `{ billId, saved, persisted, extraction, photoUrl, lineIds, findingDbIds, result, quota }` (`503` if no LLM keys configured, `422` if unreadable/no totals, `429` if all models quota-limited, `400` on validation/size errors). |
 | `POST /api/tallyback/check` | `Tallyback/src/api/check.ts` | JSON `{ billId?, lineIds?, extraction, promise, deviceId? }`. Re-runs `runChecks(extraction, promise)` deterministically after manual edits or promised-deal changes and saves updated `findings` when `ownsBill`. Returns `{ result, findingDbIds }`. |
 | `POST /api/tallyback/message` | `Tallyback/src/api/message.ts` | JSON `{ billId, lineIds, findingDbIds, extraction, promise, findingId, tone, note, deviceId? }`. Builds verified facts, runs text LLM (`writeMessage`) with hallucination guard `verify(filled, facts)` or falls back to `templateMessage()`, saves draft if `ownsBill`. Returns `{ messageId, text, source: "model" \| "template", rejected, findingId }` (`400` if no findings to dispute). |
 | `POST /api/tallyback/sent` | `Tallyback/src/api/sent.ts` | JSON `{ messageId, billId?, channel, deviceId? }`. Marks `messages.sent_at = now()` and `sent_channel` if `messageId` is present and owned. Returns `{ ok: true }`. |
@@ -125,7 +126,7 @@ All Split routes require `appUser(req, "tallyback")` and delegate to `Tallyback/
 | Method & Path | Service Call | Request / Response Summary |
 | --- | --- | --- |
 | `GET /api/tallyback/groups` | `dashboard(me)` | Returns `{ groups, friends, totals, activity }` (automatically claims pending member email matches onto `me.id`). |
-| `POST /api/tallyback/groups` | `createGroup(me, body)` | Creates a group, optionally invites members by name/email, logs creation (`201 Created`). |
+| `POST /api/tallyback/groups` | `createGroup(me, body)` | Creates a group (with optional `{ name, email }` member invites and optional `trip` metadata via `Tallyback/src/split/lib/groupSchema.ts`), logs creation (`201 Created`). |
 | `GET /api/tallyback/groups/[id]` | `groupDetail(id, me)` | Full group detail: `members`, `entries`, `balances`, `debts`, `simplifiedDebts`, `pairwiseDebts`, `total`, `myShare`, active `tab` (bar rounds), `trip`, `categories`, `rates`. |
 | `PATCH /api/tallyback/groups/[id]` | `updateGroup(id, me, body)` | Updates group metadata (`name`, `type`, `currency`, `simplify`, `trip`). |
 | `DELETE /api/tallyback/groups/[id]` | `deleteGroup(id, me)` | Soft-deletes group (`deleted_at`); supports restore. |

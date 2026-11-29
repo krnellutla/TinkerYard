@@ -14,7 +14,7 @@ import { DEMO_RECEIPTS } from "../split/lib/demoData";
 import { Sheet, primary, secondary } from "../split/ui/kit";
 import { shrink } from "./upload";
 
-// Offline lab: reads a receipt entirely on this device, to test the plan in docs/08-MOBILE-LAUNCH-PLAN.md.
+// Offline lab: reads a receipt entirely on this device, to test the plan in docs/09-MOBILE-LAUNCH-PLAN.md.
 //   1. Tesseract.js reads the text from the photo (WebAssembly, ~15 MB of files, cached).
 //   2a. A model-free parser turns that text into lines (instant, no download).
 //   2b. Optionally, a small AI model the user chose to download (WebLLM on WebGPU) does the same.

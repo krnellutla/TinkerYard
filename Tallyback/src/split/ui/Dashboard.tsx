@@ -7,6 +7,7 @@ import { Label } from "@heroui/react/label";
 import { Loading } from "@ui/ProgressRing";
 import { useEffect, useState } from "react";
 import { CURRENCIES, CURRENCY_NAMES, formatMoney } from "../lib/money";
+import { demoDaysLeftFromExpiry } from "../lib/demoPolicy";
 import { GROUP_KINDS, kindOf, type Activity, type Dashboard as DashboardData, type GroupKind } from "../lib/types";
 import type { BillDraft } from "../lib/fromBill";
 import { Avatar, ErrorNote, Sheet, Standing, Tabs, api, errorText, field, fieldBase, primary, secondary, when } from "./kit";
@@ -69,24 +70,43 @@ export function Dashboard({ onOpen, draft, onCancelDraft }: { onOpen: (id: strin
           </button>
         </div>
       )}
-      <div className="rounded-3xl bg-ink p-5 text-white">
-        <p className="text-sm text-white/70">Overall</p>
+      <div className="rounded-2xl bg-ink p-4 text-white">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-white/70">Overall standing</p>
+          <span className="rounded-full bg-white/12 px-2.5 py-0.5 text-[10px] font-semibold text-white">
+            {totals[0]?.[0] ?? "SGD"} BASE
+          </span>
+        </div>
         {!data ? (
-          <p className="mt-1 text-2xl font-semibold">…</p>
+          <p className="mt-2 text-xl font-bold">…</p>
         ) : totals.length === 0 ? (
-          <p className="mt-1 text-2xl font-semibold">You&apos;re all settled up 🎉</p>
+          <p className="mt-2 text-xl font-bold">You&apos;re all settled up 🎉</p>
         ) : (
-          totals.map(([cur, t]) => (
-            <div key={cur} className="mt-2">
-              <p className="text-2xl font-semibold">
-                {t.owed - t.owe >= 0 ? "You are owed " : "You owe "}
-                {formatMoney(Math.abs(t.owed - t.owe), cur)}
-              </p>
-              <p className="mt-1 text-sm text-white/70">
-                you owe {formatMoney(t.owe, cur)} · you are owed {formatMoney(t.owed, cur)}
-              </p>
-            </div>
-          ))
+          totals.map(([cur, t]) => {
+            const net = t.owed - t.owe;
+            return (
+              <div key={cur} className="mt-2 flex items-end justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs text-white/70">{net >= 0 ? "You are owed" : "Overall you owe"}</p>
+                  <p
+                    className={`mt-0.5 truncate text-2xl font-bold tabular-nums ${
+                      net > 0 ? "text-[#4ADE80]" : net < 0 ? "text-[#FB923C]" : "text-white"
+                    }`}
+                  >
+                    {formatMoney(Math.abs(net), cur)}
+                  </p>
+                </div>
+                <div className="shrink-0 space-y-0.5 text-right font-mono text-[11px] text-white/70">
+                  <p>
+                    owed <span className="font-bold text-[#4ADE80]">{formatMoney(t.owed, cur)}</span>
+                  </p>
+                  <p>
+                    you owe <span className="font-bold text-[#FB923C]">{formatMoney(t.owe, cur)}</span>
+                  </p>
+                </div>
+              </div>
+            );
+          })
         )}
       </div>
 
@@ -124,6 +144,7 @@ export function Dashboard({ onOpen, draft, onCancelDraft }: { onOpen: (id: strin
               <button type="button" onClick={() => loadDemo("bangkok")} disabled={!!seedingDemo} className={`${secondary} mt-2 w-full`}>
                 {seedingDemo === "bangkok" ? "Loading demo…" : "✨ Load 5-friend Bangkok Demo (SGD ↔ THB)"}
               </button>
+              <p className="mt-2 text-center text-[11px] text-muted">Demo data auto-removes after 14 days.</p>
             </div>
           </div>
         ) : (
@@ -136,7 +157,14 @@ export function Dashboard({ onOpen, draft, onCancelDraft }: { onOpen: (id: strin
                       {kindOf(g.kind).icon}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{g.name}</span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="block truncate font-medium">{g.name}</span>
+                        {g.demoExpiresAt && (
+                          <span className="shrink-0 rounded-full bg-warn-soft px-2 py-0.5 text-[10px] font-semibold text-warn">
+                            Demo · {demoDaysLeftFromExpiry(g.demoExpiresAt)}d left
+                          </span>
+                        )}
+                      </span>
                       <span className="text-xs text-muted">
                         {g.members} member{g.members === 1 ? "" : "s"} · {g.currency}
                       </span>
@@ -175,6 +203,7 @@ export function Dashboard({ onOpen, draft, onCancelDraft }: { onOpen: (id: strin
                 </Dropdown.Menu>
               </Dropdown.Popover>
             </Dropdown>
+            <p className="text-center text-[11px] text-muted">Demo data auto-removes after 14 days.</p>
           </div>
         ))}
 
