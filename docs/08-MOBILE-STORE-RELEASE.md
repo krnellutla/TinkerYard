@@ -10,11 +10,12 @@ Canonical mobile API host: **`https://www.tinkeryard.dev`** (`tinkeryard.dev` re
 
 | Requirement | Cost / Notes | Used For |
 | :--- | :--- | :--- |
-| **Apple Developer Program** | \$99 / year | Signing iOS releases, TestFlight, and App Store review (`dev.tinkeryard.tallyback`) |
+| **Apple Developer Program** | \$99 / year | Signing iOS releases, TestFlight, and App Store review (`dev.tinkeryard.app`) |
 | **Google Play Console** | \$25 one-time | Uploading signed `.aab` bundles to Internal Testing / Closed Testing / Production (`dev.tinkeryard.tallyback`) |
 | **Public Privacy Policy URL** | Already built in Next.js | [`https://www.tinkeryard.dev/privacy`](../app/privacy/page.tsx) (ensure your web repo is deployed so this route is live) |
 
 ### Store Compliance Pre-Configured
+- **Store Listing Copy & Screenshots:** Complete App Store Connect / Play Store copy, keywords, review notes, and 6.9" portrait PNGs live in [`docs/09-APP-STORE-LISTING-METADATA.md`](09-APP-STORE-LISTING-METADATA.md) and [`mobile/store-assets/ios-6.9/`](../mobile/store-assets/ios-6.9).
 - **App Icons & Splash:** `1024×1024` iOS `icon.png`, Android safe-padded `adaptive-icon.png`, and `splash-icon.png` in [`mobile/assets/`](../mobile/assets).
 - **iPhone-Focused v1.0:** `ios.supportsTablet: false` in [`mobile/app.json`](../mobile/app.json) prevents unverified iPad layouts during Beta Review.
 - **Apple Privacy Manifest (`ITMS-91053`):** `ios.privacyManifests` in [`mobile/app.json`](../mobile/app.json) declares `NSPrivacyTracking: false`, Email Address collection, and `NSPrivacyAccessedAPICategoryUserDefaults` (`CA92.1`).
@@ -25,7 +26,7 @@ Canonical mobile API host: **`https://www.tinkeryard.dev`** (`tinkeryard.dev` re
 
 ## 2. One-Time Local Toolchain Setup
 
-Install **CocoaPods** (required by `xcodebuild` for React Native native pods) and **OpenJDK 17** (required by Android Gradle 8.x — Android Studio's bundled JBR 25 is incompatible) via Homebrew:
+Install **CocoaPods** (required by `xcodebuild` for React Native native pods) and **OpenJDK 17** (required by Android Gradle 8.x — Android Studio's bundled JBR 25 is incompatible) via Homebrew (or user-space Temurin OpenJDK 17 at `~/.local/jdks/temurin-17/Contents/Home`, which the build scripts auto-discover without `sudo`):
 
 ```bash
 brew install cocoapods openjdk@17
@@ -89,7 +90,7 @@ ASC_KEY_ID=<KeyID> ASC_ISSUER_ID=<IssuerUUID> npm run build:ios -- --clean --upl
 
 ### Wave 0 — Internal Smoke Test (Days 0–2, 3–5 Devices)
 1. **Provision & Allowlist:**
-   - Create `TallyBack` (`dev.tinkeryard.tallyback`) in App Store Connect and Google Play Console.
+   - Create `TallyBack` in App Store Connect (`dev.tinkeryard.app`) and Google Play Console (`dev.tinkeryard.tallyback`).
    - Ensure `https://www.tinkeryard.dev/privacy` is live (`200 OK`) and Resend SPF/DKIM/DMARC records pass for `tinkeryard.dev`.
    - Allowlist Wave 0 tester emails in `/admin` (`apps: ["tallyback"]`).
 2. **Build & Tag:**
@@ -110,6 +111,14 @@ ASC_KEY_ID=<KeyID> ASC_ISSUER_ID=<IssuerUUID> npm run build:ios -- --clean --upl
 1. **Android Closed Testing:** Promote the verified Internal `.aab` to **Testing → Closed testing**, invite **16–20 Android testers** (safety buffer over 12), and ensure they click the opt-in link and install from Google Play (never sideload `.apk`s for F&F).
 2. **iOS External TestFlight:** Create a *"Friends & Family"* External Group, paste notes from [`mobile/CHANGELOG.md`](../mobile/CHANGELOG.md) into **"What to Test"**, and submit `1.0.0 (1)` for the one-time **Beta App Review** (~24–48h; include note about the built-in zero-login Offline Bangkok Demo).
 3. **Weekly Drops:** Keep marketing version at `1.0.0` during F&F and increment build numbers (`npm run release:bump`) so iOS updates avoid re-review and Google Play sees active beta iterations.
+
+### Live F&F Testing via Expo Go (`npm run tunnel`)
+While Play Console physical-device verification or App Store Connect setup is pending, remote friends & family can test live via **Expo Go (SDK 53)** against production `https://www.tinkeryard.dev`:
+```bash
+cd mobile
+npm run tunnel
+```
+Share the printed `exp://...exp.direct` URL or QR code. Testers must use an Expo Go client compatible with **SDK 53**, and your Mac must stay awake running `npm run tunnel` while testers connect.
 
 ---
 

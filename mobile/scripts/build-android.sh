@@ -40,6 +40,8 @@ is_jdk_17_or_21() {
 resolve_jdk() {
   for candidate in \
     "${JAVA_HOME:-}" \
+    "$HOME/.local/jdks/temurin-17/Contents/Home" \
+    "$HOME/.local/jdks/temurin-21/Contents/Home" \
     "/usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home" \
     "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home" \
     "/usr/local/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home" \

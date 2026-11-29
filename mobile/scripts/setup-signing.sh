@@ -13,6 +13,8 @@ mkdir -p "$ANDROID_DIR" "$IOS_DIR"
 
 resolve_keytool() {
   local candidates=(
+    "$HOME/.local/jdks/temurin-17/Contents/Home/bin/keytool"
+    "$HOME/.local/jdks/temurin-21/Contents/Home/bin/keytool"
     "/usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home/bin/keytool"
     "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home/bin/keytool"
     "/usr/local/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin/keytool"

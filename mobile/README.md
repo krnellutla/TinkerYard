@@ -14,7 +14,8 @@ Isolated React Native / Expo Router build folder for **TallyBack**, sharing zero
 cd mobile
 npm install
 npm run typecheck
-npm start         # Scan QR in Expo Go on your phone
+npm start         # Scan QR on the same Wi-Fi in Expo Go
+npm run tunnel    # Live Expo Go tunnel against https://www.tinkeryard.dev for remote F&F testers
 npm run web       # Instant browser preview (no simulator required)
 ```
 

@@ -2,6 +2,8 @@
 set -euo pipefail
 
 export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
+export LANG="${LANG:-en_US.UTF-8}"
+export LC_ALL="${LC_ALL:-en_US.UTF-8}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MOBILE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -56,6 +58,8 @@ is_jdk_17_or_21() {
 find_jdk() {
   local candidates=(
     "${JAVA_HOME:-}"
+    "$HOME/.local/jdks/temurin-17/Contents/Home"
+    "$HOME/.local/jdks/temurin-21/Contents/Home"
     "/usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
     "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
     "/usr/local/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"

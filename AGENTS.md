@@ -12,6 +12,7 @@
   - [`docs/06-APPLICATION-USER-MANUAL.md`](docs/06-APPLICATION-USER-MANUAL.md) — end-user web & mobile flows
   - [`docs/07-MOBILE-DESIGN-PLAN.md`](docs/07-MOBILE-DESIGN-PLAN.md) — Expo / React Native architecture, screens, UX state
   - [`docs/08-MOBILE-STORE-RELEASE.md`](docs/08-MOBILE-STORE-RELEASE.md) — local Xcode/Gradle build runbook & TestFlight / Play Store release workflow
+  - [`docs/09-APP-STORE-LISTING-METADATA.md`](docs/09-APP-STORE-LISTING-METADATA.md) — App Store / Google Play listing copy, URLs, review notes, and screenshot inventory
   - [`mobile/README.md`](mobile/README.md) and [`mobile/CHANGELOG.md`](mobile/CHANGELOG.md) — mobile setup & release notes
 
 ## 2. Architecture & Release Invariants
