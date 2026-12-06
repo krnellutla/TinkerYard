@@ -61,6 +61,10 @@ export default function PrivacyPage() {
             <a href="mailto:krishna.nellutla@gmail.com?subject=TallyBack%20Mobile%20Support" className="font-semibold text-ink underline underline-offset-4">
               krishna.nellutla@gmail.com
             </a>
+            . See also our{" "}
+            <Link href="/terms" className="font-semibold text-ink underline underline-offset-4">
+              Terms of Use &amp; License Agreement
+            </Link>
             .
           </p>
         </section>

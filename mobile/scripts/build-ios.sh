@@ -51,6 +51,22 @@ CI=1 npx expo prebuild --platform ios --no-install $CLEAN_FLAG
 echo "→ Installing CocoaPods..."
 (cd "$MOBILE_DIR/ios" && pod install)
 
+FMT_BASE="$MOBILE_DIR/ios/Pods/fmt/include/fmt/base.h"
+if [ -f "$FMT_BASE" ] && grep -q "__apple_build_version__) && __apple_build_version__ < 14000029L" "$FMT_BASE"; then
+  chmod u+w "$FMT_BASE"
+  node -e '
+    const fs = require("fs");
+    const p = process.argv[1];
+    const src = fs.readFileSync(p, "utf8");
+    const out = src.replace(
+      "#elif defined(__apple_build_version__) && __apple_build_version__ < 14000029L",
+      "#elif defined(__apple_build_version__)"
+    );
+    fs.writeFileSync(p, out, "utf8");
+  ' "$FMT_BASE"
+  echo "✓ Patched Pods/fmt/include/fmt/base.h for Xcode 26 Apple Clang consteval compatibility"
+fi
+
 WORKSPACE="$(find "$MOBILE_DIR/ios" -maxdepth 1 -name '*.xcworkspace' | head -n 1)"
 if [ -z "$WORKSPACE" ]; then
   echo "✗ No .xcworkspace generated inside mobile/ios"

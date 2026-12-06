@@ -13,14 +13,15 @@ Canonical mobile API host: **`https://www.tinkeryard.dev`** (`tinkeryard.dev` re
 | **Apple Developer Program** | \$99 / year | Signing iOS releases, TestFlight, and App Store review (`dev.tinkeryard.app`) |
 | **Google Play Console** | \$25 one-time | Uploading signed `.aab` bundles to Internal Testing / Closed Testing / Production (`dev.tinkeryard.tallyback`) |
 | **Public Privacy Policy URL** | Already built in Next.js | [`https://www.tinkeryard.dev/privacy`](../app/privacy/page.tsx) (ensure your web repo is deployed so this route is live) |
+| **Public Terms of Use URL** | Already built in Next.js | [`https://www.tinkeryard.dev/terms`](../app/terms/page.tsx) (Apple Standard EULA + ledger/beta disclosures) |
 
 ### Store Compliance Pre-Configured
-- **Store Listing Copy & Screenshots:** Complete App Store Connect / Play Store copy, keywords, review notes, and 6.9" portrait PNGs live in [`docs/09-APP-STORE-LISTING-METADATA.md`](09-APP-STORE-LISTING-METADATA.md) and [`mobile/store-assets/ios-6.9/`](../mobile/store-assets/ios-6.9).
+- **Store Listing Copy & Screenshots:** Complete App Store Connect / Play Store copy, keywords, review notes, 6.3" (`1206 × 2622`, *iPhone with Dynamic Island medium display*) PNGs in [`mobile/store-assets/ios-6.3/`](../mobile/store-assets/ios-6.3), and 6.9" (`1290 × 2796`) PNGs in [`mobile/store-assets/ios-6.9/`](../mobile/store-assets/ios-6.9) (regenerated via [`mobile/scripts/generate-store-screenshots.mjs`](../mobile/scripts/generate-store-screenshots.mjs)); see [`docs/09-APP-STORE-LISTING-METADATA.md`](09-APP-STORE-LISTING-METADATA.md).
 - **App Icons & Splash:** `1024×1024` iOS `icon.png`, Android safe-padded `adaptive-icon.png`, and `splash-icon.png` in [`mobile/assets/`](../mobile/assets).
 - **iPhone-Focused v1.0:** `ios.supportsTablet: false` in [`mobile/app.json`](../mobile/app.json) prevents unverified iPad layouts during Beta Review.
 - **Apple Privacy Manifest (`ITMS-91053`):** `ios.privacyManifests` in [`mobile/app.json`](../mobile/app.json) declares `NSPrivacyTracking: false`, Email Address collection, and `NSPrivacyAccessedAPICategoryUserDefaults` (`CA92.1`).
 - **Apple Export Compliance:** `ios.infoPlist.ITSAppUsesNonExemptEncryption = false` avoids manual encryption prompts on every TestFlight upload.
-- **In-App Privacy & Beta Feedback:** [`AccountSheet.tsx`](../mobile/src/components/AccountSheet.tsx) links directly to `https://www.tinkeryard.dev/privacy`, shows the app version/build footer, and includes **Send Beta Feedback / Report Bug** wired to `POST /api/feedback`.
+- **In-App Legal & Beta Feedback:** [`AccountSheet.tsx`](../mobile/src/components/AccountSheet.tsx) links directly to `https://www.tinkeryard.dev/privacy` and `https://www.tinkeryard.dev/terms`, shows the app version/build footer, and includes **Send Beta Feedback / Report Bug** wired to `POST /api/feedback`.
 
 ---
 
@@ -76,7 +77,7 @@ npm run build:android:apk         # signed APK (pass `-- --debug-sign` only for 
 npm run build:all -- --clean      # forwards --clean to both; --upload / --open apply to iOS
 ```
 
-*(Builds embed `EXPO_PUBLIC_API_URL=https://www.tinkeryard.dev` by default. Override inline when building against staging: `EXPO_PUBLIC_API_URL=https://staging.example.com npm run build:all -- --clean`.)*
+*(Builds embed `EXPO_PUBLIC_API_URL=https://www.tinkeryard.dev` by default. Override inline when building against staging: `EXPO_PUBLIC_API_URL=https://staging.example.com npm run build:all -- --clean`. `build-ios.sh` also automatically patches React Native 0.79's `fmt` CocoaPod after `pod install` for Xcode 26 Clang `consteval` compatibility.)*
 
 To automate TestFlight uploads via `--upload`:
 ```bash

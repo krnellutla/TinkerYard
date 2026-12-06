@@ -238,6 +238,20 @@ export function AccountSheet() {
                 <Text style={[typography.subhead, { color: colors.ink }]}>Privacy Policy &amp; Data Deletion</Text>
               </Pressable>
 
+              <Pressable
+                onPress={() => {
+                  haptics.light();
+                  Linking.openURL("https://www.tinkeryard.dev/terms").catch(() => undefined);
+                }}
+                style={[
+                  styles.actionBtn,
+                  { backgroundColor: colors.paper, borderColor: colors.line, borderRadius: radii.md },
+                ]}
+              >
+                <Ionicons name="document-text-outline" size={18} color={colors.ink} />
+                <Text style={[typography.subhead, { color: colors.ink }]}>Terms of Use &amp; License</Text>
+              </Pressable>
+
               {mode === "live" ? (
                 <Pressable
                   onPress={async () => {

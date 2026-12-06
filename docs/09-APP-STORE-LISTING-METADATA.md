@@ -33,7 +33,7 @@ Split group trips, dinners, and multi-currency bills down to the cent—itemized
 ```text
 TallyBack makes splitting group trips, shared dinners, and household expenses effortless—without messy spreadsheets or rounding arguments.
 
-Built for real-world travel and friend groups, TallyBack keeps every balance mathematically exact to the cent across iOS, Android, and Web.
+Built for real-world travel and friend groups, TallyBack keeps every balance mathematically exact to the cent across iPhone and Web.
 
 SPLIT ANY WAY YOUR GROUP NEEDS
 • 5 Split Modes: Equally, Exact amounts, Percentages, Shares, or By Receipt Items.
@@ -75,9 +75,13 @@ expense,tracker,group,travel,shared,settlement,receipt,currency,fx,roommates,bud
 | **Support URL** | `https://www.tinkeryard.dev/privacy#support` |
 | **Marketing URL** | `https://www.tinkeryard.dev` |
 | **Privacy Policy URL** | `https://www.tinkeryard.dev/privacy` |
+| **Terms of Use URL** | `https://www.tinkeryard.dev/terms` |
+| **License Agreement (EULA)** | Apple Standard EULA *(App Store Connect → App Information → License Agreement)* |
 | **Copyright** | `© 2026 TinkerYard` |
 | **Version** | `1.0.0` |
 | **Export Compliance** | `No` (`ITSAppUsesNonExemptEncryption: false`) |
+
+*(Optional for **TestFlight → Test Information → License Agreement** — TestFlight allows leaving this blank, or pasting a brief beta notice referencing `https://www.tinkeryard.dev/terms`.)*
 
 ---
 
@@ -105,10 +109,15 @@ Live cloud sync uses passwordless, invite-only 6-digit Email OTP. If you would a
 
 ---
 
-## 8. App Store Screenshots (6.9" iPhone Display · `1290 × 2796 px` RGB PNG)
+## 8. App Store Screenshots (6.3" & 6.9" iPhone Displays · RGB PNG)
 
-1. [`01-groups-home.png`](../mobile/store-assets/ios-6.9/01-groups-home.png) — *Split trips & bills fairly*
-2. [`02-trip-expenses-fx.png`](../mobile/store-assets/ios-6.9/02-trip-expenses-fx.png) — *Built for multi-currency trips*
-3. [`03-itemized-non-drinker.png`](../mobile/store-assets/ios-6.9/03-itemized-non-drinker.png) — *Fair itemized receipt splits*
-4. [`04-totals-trip-analytics.png`](../mobile/store-assets/ios-6.9/04-totals-trip-analytics.png) — *Clear trip & spend analytics*
-5. [`05-balances-whatsapp.png`](../mobile/store-assets/ios-6.9/05-balances-whatsapp.png) — *Settle up in fewer transfers*
+Regenerate both sets deterministically with `node mobile/scripts/generate-store-screenshots.mjs`:
+
+- **Primary — `iPhone with Dynamic Island (medium display)` (`1206 × 2622 px`, 6.3"):** [`mobile/store-assets/ios-6.3/`](../mobile/store-assets/ios-6.3)
+- **Large Display Backup — 6.9" iPhone Display (`1290 × 2796 px`):** [`mobile/store-assets/ios-6.9/`](../mobile/store-assets/ios-6.9)
+
+1. [`01-groups-home.png`](../mobile/store-assets/ios-6.3/01-groups-home.png) — *Split trips & bills down to the cent*
+2. [`02-trip-expenses-fx.png`](../mobile/store-assets/ios-6.3/02-trip-expenses-fx.png) — *Spend abroad. Settle at home.*
+3. [`03-itemized-non-drinker.png`](../mobile/store-assets/ios-6.3/03-itemized-non-drinker.png) — *Split every line. Skip non-drinkers.*
+4. [`04-totals-trip-analytics.png`](../mobile/store-assets/ios-6.3/04-totals-trip-analytics.png) — *See where every cent went*
+5. [`05-balances-whatsapp.png`](../mobile/store-assets/ios-6.3/05-balances-whatsapp.png) — *Fewer transfers. 1-tap chat tally.*
