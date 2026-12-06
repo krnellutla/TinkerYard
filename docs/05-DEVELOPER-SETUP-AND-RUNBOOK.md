@@ -1,133 +1,128 @@
 # 05 — Developer Setup, Testing & Operations Runbook
 
-> **Note (Dec 2026):** TallyBack and its mobile app moved to their own repository ([krnellutla/Tallyback](https://github.com/krnellutla/Tallyback)) and site ([tallyback.tinkeryard.dev](https://tallyback.tinkeryard.dev)). Sections below about TallyBack, the mobile app, receipts, splitting (`bills`, `sb_*`) or `/api/tallyback` are historical; this repository now holds the landing page, Review Scout and the shared sign-in.
-
-
-> **Scope:** Local development workflow, Neon Postgres & zero-config local fallback setup, Resend email templates, automated unit + E2E test verification, production Vercel deployment checklist, and failure runbook.
+How to run Tinkeryard locally, test it, deploy it, and fix the usual problems.
 
 ---
 
-## 1. Prerequisites & 5-Minute Local Setup
+## 1. Run it locally
 
-1. **Runtime:** Node.js **20+** and `npm`.
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
-3. **Create `.env.local`:**
-   ```bash
-   cp .env.example .env.local
-   ```
-4. **Minimal local env variables:**
-   ```dotenv
-   # Generate a 32+ character secret, e.g. `openssl rand -base64 32`
-   BETTER_AUTH_SECRET=replace-with-random-32-char-secret
-   BETTER_AUTH_URL=http://localhost:3000
+Needs Node.js 20 or later.
 
-   # Comma-separated bootstrap admin emails (bypasses DB invite lists)
-   ADMIN_EMAILS=you@example.com
+```bash
+npm install
+cp .env.example .env.local
+```
 
-   # Vision/Text OCR & Review Scout (at least one key recommended)
-   GEMINI_API_KEY=...
-   # Optional fallback providers:
-   # GROQ_API_KEY=...
-   # OPENROUTER_API_KEY=...
-   ```
-5. **Start the dev server:**
-   ```bash
-   npm run dev
-   ```
-   Open [http://localhost:3000](http://localhost:3000) (root landing page) or [http://localhost:3000/tallyback](http://localhost:3000/tallyback).
+The least you need in `.env.local`:
+
+```dotenv
+BETTER_AUTH_SECRET=any-long-random-string
+BETTER_AUTH_URL=http://localhost:3000
+ADMIN_EMAILS=you@example.com
+GEMINI_API_KEY=your-gemini-key   # or GROQ_API_KEY; without either, summaries are a placeholder
+```
+
+```bash
+npm run dev
+```
+
+Then open http://localhost:3000 (the landing page) and http://localhost:3000/reviewscout. Sign in with the email in `ADMIN_EMAILS`: without `RESEND_API_KEY`, the 6-digit code is printed in the terminal running `npm run dev`.
 
 ---
 
-## 2. Database & Storage Modes (Neon Postgres vs. `.data/` Fallback)
+## 2. Where data goes
 
-Tinkeryard operates identically in local zero-DB mode and production Neon Postgres mode:
+| `DATABASE_URL` | What happens |
+| --- | --- |
+| Not set (the default locally) | Review Scout writes `.data/reviewscout.json`, the sign-in list writes `.data/access.json`, and Better Auth keeps accounts in memory (they reset when the server restarts). |
+| A Neon database or branch | Tables are created on the first request that needs them; there's nothing to migrate by hand. |
 
-| Environment | `DATABASE_URL` | `BLOB_READ_WRITE_TOKEN` | Persistence Behavior |
-| --- | --- | --- | --- |
-| **Local Zero-Config** | Unset | Unset | Auth, TallyBack Bills, TallyBack Split, and Review Scout read/write JSON/SQLite-style local state under `.data/` (and in-memory/file storage for receipt images). |
-| **Neon Branch (Dev/Preview)** | `postgres://...` (Neon dev branch) | Optional | App auto-creates tables via idempotent `ensure*` helpers (`ensureSchema()`, `ensureSplitTables()`, `ensureAuthTables()`, `ensureAccessTables()`) on first request. No manual Prisma/Drizzle migration CLI is needed. |
-| **Production (Vercel + Neon)** | Neon Pooled Connection URL | `vercel_blob_rw_...` | Full PostgreSQL durability + private Vercel Blob image storage (`access: "private"`, proxied via `/api/tallyback/bills/[id]/photo` and `/api/tallyback/groups/[id]/expenses/[expenseId]/receipt`). |
-
-> **Local Sign-In Without Resend:** When `RESEND_API_KEY` is omitted locally, `Auth/src/email.ts` logs the 6-digit OTP code and magic-link URL straight to the Next.js server terminal stdout/dev log so you can sign in immediately without configuring email DNS.
+Point local development at a **Neon branch**, never the production database: the production database is shared with TallyBack at tallyback.tinkeryard.dev. Table details are in [02](./02-DATABASE-SCHEMA-AND-LEDGER.md).
 
 ---
 
-## 3. Transactional Email Setup (Resend Templates)
+## 3. Emails (Resend)
 
-Email templates live under `emails/` and are referenced by Resend template IDs/aliases in `.env`:
+Sign-in codes, sign-in links and notices (such as invites) are sent through Resend (`Auth/src/email.ts`). The HTML for each is in `emails/`; publish them as Resend templates and set their ids:
 
-| Env Variable | Template File | Template Variables |
+| Variable | Template file | Its variables |
 | --- | --- | --- |
 | `RESEND_TEMPLATE_SIGN_IN_CODE` | `emails/sign-in-code.html` | `CODE`, `MINUTES` (`10`) |
 | `RESEND_TEMPLATE_SIGN_IN_LINK` | `emails/sign-in-link.html` | `SIGN_IN_URL`, `MINUTES` (`10`) |
 | `RESEND_TEMPLATE_NOTIFICATION` | `emails/notification.html` | `APP_NAME`, `HEADING`, `MESSAGE`, `BUTTON_TEXT`, `BUTTON_URL`, `PREVIEW_TEXT` |
 
-- `EMAIL_FROM` sets the verified sender (e.g. `Tinkeryard <noreply@tinkeryard.dev>`).
-- `FEEDBACK_EMAIL` receives submissions posted via `POST /api/feedback`.
+- Every variable is sent as text: Resend refuses a number for a template variable declared as a string.
+- If a template is missing or rejected, the email goes out as plain text instead, so sign-in never breaks because of a template.
+- `EMAIL_FROM` is the sender (default `Tinkeryard <login@tinkeryard.dev>`); its domain must be verified in Resend.
+- Without `RESEND_API_KEY`, development prints emails to the terminal; production refuses to send.
 
 ---
 
-## 4. Build, Lint & Test Verification
+## 4. Commands and tests
 
-### Core Commands (`package.json`)
+| Command | What it runs |
+| --- | --- |
+| `npm run dev` | The development server on port 3000 |
+| `npm run build` | A production build (also checks types and route exports) |
+| `npm start` | Serves the production build |
+| `npm run lint` | ESLint |
+| `npm test` | Unit tests: `tsx --test Reviewscout/tests/*.test.ts Auth/tests/*.test.ts ui/*.test.ts` |
+| `npx tsc --noEmit -p .` | Type check |
 
-| Command | Script | What It Runs |
-| --- | --- | --- |
-| `npm run dev` | `next dev` | Starts Next.js development server (`localhost:3000`). |
-| `npm run build` | `next build` | Compiles App Router pages, bundles CSS/JS, validates TypeScript/route exports. |
-| `npm start` | `next start` | Runs the production build locally. |
-| `npm run lint` | `next lint` | Runs ESLint across the repository. |
-| `npm test` | `tsx --test Tallyback/tests/*.test.ts Reviewscout/tests/*.test.ts Auth/tests/*.test.ts ui/*.test.ts` | Executes the full Node `node:test` suite via `tsx`. |
-| `npx tsc --noEmit` | TypeScript check | Verifies strict types across `app/`, `Tallyback/`, `Auth/`, `Reviewscout/`, `ui/`. |
+The unit tests cover Review Scout's caption parsing, `[mm:ss]` markers and chat turns (`Reviewscout/tests/scout.test.ts`), and the sign-in rules: access policy, invites, emails, passkey site and origins, device markers, sign-in progress (`Auth/tests/`), plus the progress ring's pacing (`ui/progress.test.ts`).
 
-### Live Auth & Passkey E2E Scripts
+### End-to-end sign-in scripts
 
-Two headless Playwright verification scripts test passwordless auth, passkey registration, and RBAC against a running local Next.js server (reading OTP codes from the server log file):
+Two Node scripts (plain `fetch`, no browser) test sign-in against a running server, reading the codes from its log. Start a server with no database and no `RESEND_API_KEY`, writing its output to a log file:
 
 ```bash
-# Test WebAuthn passkey enrollment & passwordless sign-in (run against isolated test port)
-node Auth/scripts/passkey-e2e.mjs http://localhost:3102 dev.log alice@test.local
+DATABASE_URL= RESEND_API_KEY= BETTER_AUTH_SECRET=test-secret-0123456789 BETTER_AUTH_URL=http://localhost:3103 ADMIN_EMAILS=admin@test.local,alice@test.local ALLOWED_EMAILS=old@test.local npx next dev -p 3103 > dev.log 2>&1
+```
 
-# Test role resolution, suspension session revocation & invite quota guards
+Then, in another terminal:
+
+```bash
 node Auth/scripts/access-e2e.mjs http://localhost:3103 dev.log
 ```
 
-### Vision Model Benchmarking (`Tallyback/scripts/bench-models.ts`)
+It checks roles and app access: strangers can't get a code, members only reach what they're granted, granting and suspending take effect at once, and admins can't lock themselves out.
 
-Evaluate OCR speed and JSON compliance across configured providers against test receipts (`npx tsx Tallyback/scripts/bench-models.ts`). Detailed provider chains and free-tier quotas are documented in [03 — OCR & Receipt Pipeline](./03-OCR-RECEIPT-PIPELINE.md).
+`Auth/scripts/passkey-e2e.mjs` tests passkeys with a software authenticator (a real P-256 key pair): registering, signing in with one, and refusing a forged or replayed one. Run it against the same server; the email you pass must be allowed in (`alice@test.local` is in `ADMIN_EMAILS` above):
 
----
+```bash
+node Auth/scripts/passkey-e2e.mjs http://localhost:3103 dev.log alice@test.local
+```
 
-## 5. Deployment Checklist (Vercel + Neon + Resend)
-
-1. **Environment Variables (Production):**
-   - Set `DATABASE_URL` to your **Neon Serverless Postgres** connection string.
-   - Set `BLOB_READ_WRITE_TOKEN` for Vercel Blob private receipt storage.
-   - Set `BETTER_AUTH_SECRET` (high-entropy 32+ chars) and `BETTER_AUTH_URL=https://tinkeryard.dev`.
-   - Set `ADMIN_EMAILS` (bootstrap admins) and optionally `ALLOWED_EMAILS`.
-   - Set `RESEND_API_KEY`, `EMAIL_FROM`, `FEEDBACK_EMAIL`, and the three `RESEND_TEMPLATE_*` variables.
-   - Set at least `GEMINI_API_KEY` (and optional `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `MISTRAL_API_KEY`, `GITHUB_MODELS_TOKEN`, `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`).
-2. **Routing & Domains (`next.config.ts`):**
-   - Primary origin is `https://tinkeryard.dev`.
-   - Legacy hostnames `tallyback.tinkeryard.dev` and `reviewscout.tinkeryard.dev` redirect (`307`/`308` permanent) to `/tallyback` and `/reviewscout`.
-   - WebAuthn RP ID derives from `BETTER_AUTH_URL` hostname (`tinkeryard.dev`)—do not mismatch hostnames during sign-in.
-3. **PWA & Mobile Viewport Verification:**
-   - Confirm `/manifest.webmanifest` (`app/manifest.ts`) resolves `192x192` and `512x512` maskable icons under `public/`.
-   - Verify `viewport-fit=cover` (`app/layout.tsx`) and bottom safe-area padding (`env(safe-area-inset-bottom)`) on iOS Safari Standalone mode.
+Both print a PASS or FAIL line per check, and exit with an error if any check fails.
 
 ---
 
-## 6. Operations Troubleshooting Runbook
+## 5. Deploying (Vercel + Neon + Resend)
 
-| Symptom | Likely Cause | Resolution |
+Vercel deploys `main` to production on every push.
+
+1. **Environment variables** (Production):
+   - `DATABASE_URL`: the Neon database.
+   - `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL=https://tinkeryard.dev`.
+   - `ADMIN_EMAILS`, and optionally `ALLOWED_EMAILS` and `INVITES_PER_PERSON`.
+   - `RESEND_API_KEY`, `EMAIL_FROM`, the three `RESEND_TEMPLATE_*` ids, and optionally `FEEDBACK_EMAIL`.
+   - `GEMINI_API_KEY`, and optionally `GROQ_API_KEY` as a backup.
+2. **Addresses:** `tinkeryard.dev` and `www.tinkeryard.dev` trust each other for sign-in. Passkeys belong to the host in `BETTER_AUTH_URL`, so keep it stable: changing it means everyone adds a new passkey.
+3. **TallyBack forwarding:** keep the redirects in `next.config.ts` (`/tallyback/*`, `/api/tallyback/*`, `/splitbill`, `/privacy`, `/terms` → tallyback.tinkeryard.dev). The app store listings and older TallyBack mobile builds still use them.
+4. **After a deploy:** check `/`, `/reviewscout` (the sign-in wall when signed out), that `/privacy` forwards to tallyback.tinkeryard.dev, and `/manifest.webmanifest`.
+
+---
+
+## 6. Troubleshooting
+
+| Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| **OCR scan returns `429` ("busy right now")** | Primary Gemini Vision free/RPM quota exhausted and fallback chain either exhausted or lacks additional provider keys. | Add secondary provider keys (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, `MISTRAL_API_KEY`) to `.env` or customize `LLM_VISION_CHAIN` (see [03 — OCR Pipeline](./03-OCR-RECEIPT-PIPELINE.md)). |
-| **OCR returns `503` ("isn't set up yet")** | No vision LLM keys configured in environment. | Set `GEMINI_API_KEY` (or any vision provider key) and restart Next.js. |
-| **User receives `403` after sign-in** | User email is not in `ADMIN_EMAILS`, `ALLOWED_EMAILS`, or `ty_access` (`status: "active"`), or their access was suspended. | Have an admin add or reactivate the email in `/admin` (`POST /api/admin/people`) or add to `ALLOWED_EMAILS`. |
-| **Invite button disabled for a member** | Either `INVITES_PER_PERSON` quota (default `3`) is used up, OR the member has not registered a WebAuthn passkey yet (`hasPasskey: false`). | Non-admin members must register at least one passkey in account settings before sending friend invites. |
-| **Receipt photo returns `404` inside Split group** | Either the signed-in user is not an active member of the group, or the receipt's original `bills` row was deleted (`receipt_bill_id` points to a missing/orphaned bill). | Confirm group membership in `sb_members`; re-attach a live receipt via `PATCH /api/tallyback/groups/[id]/expenses/[expenseId]`. |
-| **Review Scout returns `429` ("YouTube is limiting transcript downloads")** | Cloud IP rate-limiting on YouTube transcript fetch (`RATE_LIMITED`). | Wait a few minutes or lower `nVideos` (2–3 videos instead of 8). |
-| **Passkey prompt fails with origin/RP mismatch** | `BETTER_AUTH_URL` does not match the hostname in the browser address bar (e.g. `localhost` vs `127.0.0.1` or preview URL vs prod domain). | Align `BETTER_AUTH_URL` with the active request origin. |
+| Review Scout says YouTube is limiting transcript downloads (`429`) | YouTube rate-limits caption downloads from cloud servers | Wait a few minutes, or read fewer videos (2–3) |
+| "Found no videos with a usable transcript" (`422`) | The top videos have no English captions | Use a more specific product name |
+| "The summariser is busy right now" (`429`) | Every Gemini model and Groq were busy | Wait a few seconds and retry; add `GROQ_API_KEY` if it isn't set |
+| The summary is a placeholder | Neither `GEMINI_API_KEY` nor `GROQ_API_KEY` is set | Set one and restart |
+| `403` after signing in | The email isn't in `ADMIN_EMAILS`, `ALLOWED_EMAILS` or `/admin`, or it's suspended, or it has no access to Review Scout | Add or reactivate them in `/admin`, with Review Scout ticked |
+| "That email isn't on the list" when asking for a code | The email isn't invited | Add it in `/admin`, or have a member invite it |
+| A member can't send invites | No passkey on their account yet, or their invites are used up (`INVITES_PER_PERSON`) | Add a passkey from the account menu; admins have no limit |
+| Passkey sign-in fails with an origin or site error | The address in the browser doesn't match `BETTER_AUTH_URL` (e.g. `127.0.0.1` vs `localhost`, or a preview URL) | Use the address in `BETTER_AUTH_URL` |
+| Codes don't arrive in production | `RESEND_API_KEY` missing, or the sender domain isn't verified | Check the Vercel logs for `[email]` lines and the domain in Resend |

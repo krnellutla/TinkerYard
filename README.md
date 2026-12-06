@@ -42,12 +42,10 @@
 
 ## Docs (`/docs`)
 
-The docs below were written when TallyBack lived here; each now starts with a note, and the TallyBack and mobile sections are historical (current copies live in the Tallyback repo).
-
 | Guide | What It Covers |
 | --- | --- |
-| [**01 — Architecture & Stack**](./docs/01-ARCHITECTURE-AND-STACK.md) | Next.js App Router, module boundaries, RSC/client split, PWA patterns. |
-| [**02 — Database Schema**](./docs/02-DATABASE-SCHEMA-AND-LEDGER.md) | Neon & `.data/` dual-mode storage, `ty_*` (sign-in list, invites, feedback) and `searches` tables. |
+| [**01 — Architecture & Stack**](./docs/01-ARCHITECTURE-AND-STACK.md) | How a Review Scout search runs, models and fallbacks, sign-in and access, storage, redirects to TallyBack. |
+| [**02 — Database Schema**](./docs/02-DATABASE-SCHEMA-AND-LEDGER.md) | Neon & `.data/` dual-mode storage, `scout_searches`, the `ty_*` tables (sign-in list, invites, feedback) and Better Auth's tables. |
 | [**04 — API & Configuration**](./docs/04-API-AND-SERVER-ACTIONS.md) | Route catalog, Zod validation, Better Auth / RBAC guards, environment variables. |
-| [**05 — Developer Setup & Runbook**](./docs/05-DEVELOPER-SETUP-AND-RUNBOOK.md) | Neon branch setup, Resend templates (`emails/`), passkey/access E2E scripts, deployment checklist. |
+| [**05 — Developer Setup & Runbook**](./docs/05-DEVELOPER-SETUP-AND-RUNBOOK.md) | Local setup, Resend templates (`emails/`), tests and the passkey/access end-to-end scripts, deployment checklist, troubleshooting. |
 | [**06 — User Manual**](./docs/06-APPLICATION-USER-MANUAL.md) | Sign-in, invites, PWA install and Review Scout. |

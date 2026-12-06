@@ -1,108 +1,142 @@
 # 01 — Architecture & Tech Stack
 
-> **Note (Dec 2026):** TallyBack and its mobile app moved to their own repository ([krnellutla/Tallyback](https://github.com/krnellutla/Tallyback)) and site ([tallyback.tinkeryard.dev](https://tallyback.tinkeryard.dev)). Sections below about TallyBack, the mobile app, receipts, splitting (`bills`, `sb_*`) or `/api/tallyback` are historical; this repository now holds the landing page, Review Scout and the shared sign-in.
+Tinkeryard ([tinkeryard.dev](https://tinkeryard.dev)) is one Next.js 15 App Router app with three parts:
 
+- **The landing page** at `/`: plain HTML in `public/index.html`, served by a rewrite in `next.config.ts`.
+- **Review Scout** at `/reviewscout`: type a product, and it reads what YouTube reviewers said (transcripts, and optionally top comments), then writes a cited summary you can ask follow-ups about.
+- **Sign-in and access** (`Auth/`): invite-only accounts with email codes, magic links and passkeys, an admin dashboard at `/admin`, friend invites and a feedback inbox.
 
-Tinkeryard is a **single Next.js 15 App Router monolith** deploying to `tinkeryard.dev` from one codebase, one domain, and one shared environment configuration. Its primary flagship product is **TallyBack** (receipt auditing + expense splitting), alongside **Auth** (passwordless OTP + WebAuthn Passkeys + invite-only RBAC) and **Review Scout** (cited YouTube review summarization).
+TallyBack used to live here too. It moved to its own repository, [krnellutla/Tallyback](https://github.com/krnellutla/Tallyback), and site, [tallyback.tinkeryard.dev](https://tallyback.tinkeryard.dev). Its old addresses on this site forward there (see [Redirects](#redirects)).
 
 ---
 
-## 1. High-Level System Architecture
+## System diagram
 
 ```mermaid
-flowchart TB
-    subgraph Client["Client Layer (Mobile PWA / iPad / Desktop)"]
-        UI_Bills["TallyBack Bills UI\nTallyback/src/ui/Home.tsx"]
-        UI_Split["TallyBack Split UI\nTallyback/src/split/ui/*"]
-        UI_Scout["Review Scout UI\nReviewscout/src/ui/Home.tsx"]
-        UI_Auth["Auth Gate & Passkey Client\nAuth/src/ui/* + Auth/src/client.ts"]
-        Compress["Canvas Resize & Compress\nshrink() 1600px JPEG @ 0.85"]
+graph TD
+    Browser["Browser / installed PWA"]
+
+    subgraph Next["Next.js 15 on Vercel (tinkeryard.dev)"]
+        Landing["/ → public/index.html"]
+        Wall["app/(apps)/layout.tsx\nRequireSignIn wall + nav"]
+        RSUI["/reviewscout\nReviewscout/src/ui/Home.tsx"]
+        Admin["/admin\nAuth/src/ui/Admin.tsx"]
+        RSAPI["/api/reviewscout/searches/*"]
+        AuthAPI["/api/auth/* (Better Auth)\n/api/access, /api/admin/people\n/api/invites, /api/feedback"]
+        Redirects["next.config.ts redirects\n/tallyback/*, /api/tallyback/*,\n/splitbill, /privacy, /terms"]
     end
 
-    subgraph Next["Next.js 15 App Router (app/)"]
-        Pages["App Pages\n/tallyback, /reviewscout, /home, /admin"]
-        API_Auth["Auth & Admin APIs\n/api/auth/*, /api/access, /api/admin/people,\n/api/invites/*, /api/feedback"]
-        API_TB["TallyBack APIs\n/api/tallyback/{scan,check,message,sent,bills,\ngroups,friends/settle,activity,rates}"]
-        API_RS["Review Scout APIs\n/api/reviewscout/searches/*"]
-    end
+    YouTube["YouTube\n(youtubei.js: search, captions, comments)"]
+    Gemini["Google Gemini\n(@google/genai)"]
+    Groq["Groq\n(OpenAI-compatible API, backup)"]
+    Neon[("Neon Postgres\nscout_searches, ty_*, Better Auth tables")]
+    Resend["Resend\nsign-in and notice emails"]
+    TB["tallyback.tinkeryard.dev"]
 
-    subgraph Pure["Deterministic Pure Domain Cores (Zero-DOM TypeScript)"]
-        P_Auth["Auth/src/policy.ts + owner.ts + invites.ts"]
-        P_Audit["Tallyback/src/lib/{checks,taxRules,normalize,message,history,money}.ts"]
-        P_Split["Tallyback/src/split/lib/{split,balances,fromBill,money,repeat,turns,drinks,trip}.ts"]
-    end
-
-    subgraph Storage["Data & Object Storage"]
-        Neon["Neon Serverless Postgres\n(@neondatabase/serverless + pg Pool)"]
-        LocalFS["Zero-Config Local Dev JSON\n(.data/*.json)"]
-        Blob["Private Vercel Blob\n(or bill_photos BYTEA fallback)"]
-    end
-
-    subgraph External["AI Providers & Email"]
-        Vision["Vision / Text Fallback Chains\nGemini -> Groq -> OpenRouter -> GitHub -> Mistral"]
-        Resend["Resend Transactional Emails\n(OTP, Magic Links, Notifications)"]
-        FX["Daily Exchange Rates\n(/api/tallyback/rates)"]
-    end
-
-    Client -->|HTTPS + Cookie| Next
-    UI_Bills --> Compress --> API_TB
-    UI_Split --> API_TB
-    UI_Scout --> API_RS
-    UI_Auth --> API_Auth
-
-    Pages --> UI_Bills & UI_Split & UI_Scout & UI_Auth
-    API_Auth --> P_Auth
-    API_TB --> P_Audit & P_Split
-    API_TB --> Vision & FX
-    API_Auth --> Resend
-
-    API_Auth & API_TB & API_RS --> Neon
-    API_Auth & API_TB & API_RS -.->|No DATABASE_URL| LocalFS
-    API_TB --> Blob
+    Browser --> Landing
+    Browser --> Wall --> RSUI & Admin
+    RSUI --> RSAPI
+    Admin --> AuthAPI
+    RSAPI --> YouTube
+    RSAPI --> Gemini
+    RSAPI -. busy or no key .-> Groq
+    RSAPI --> Neon
+    AuthAPI --> Neon
+    AuthAPI --> Resend
+    Browser -. old TallyBack links .-> Redirects --> TB
 ```
 
 ---
 
-## 2. Repository & Module Layout
+## Folders and path aliases
 
-TypeScript path aliases in `tsconfig.json` isolate each module so route handlers under `app/` stay thin and domain logic remains framework-independent:
+Each part keeps its code in its own folder; the files under `app/` are thin route files that re-export from those folders.
 
-| Alias | Directory | Responsibility |
-| :--- | :--- | :--- |
-| `@tallyback/*` | `Tallyback/src/*` | **Bills (`lib/`, `api/`, `ui/`)**: OCR receipt ingestion, tax/math engine, price history, dispute message synthesis & verifier. **Split (`split/`)**: groups, ledger, itemized claims, balances, settlements, bar rounds, trip mode. |
-| `@signin/*` | `Auth/src/*` | Passwordless Better Auth config, Passkeys (`@better-auth/passkey`), invite-only RBAC (`policy.ts`), `/admin` endpoints, invites, feedback API, and client auth wall (`Gate.tsx`). |
-| `@reviewscout/*` | `Reviewscout/src/*` | YouTube review transcript retrieval (`youtube.ts`, `captions.ts`) and cited LLM summarization. |
-| `@ui/*` | `ui/*` | Shared UI primitives such as `ProgressRing.tsx` and deterministic progress estimation (`progress.ts`). |
-| *(routes)* | `app/` | Next.js App Router pages (`app/(apps)/*`), landing page (`public/index.html` via `next.config.ts` rewrite), welcome page (`app/tallyback/welcome/page.tsx`), PWA manifest/icons, and API Route Handlers (`app/api/*`). |
-| *(templates)* | `emails/` | Resend HTML templates (`sign-in-code.html`, `sign-in-link.html`, `notification.html`). |
-
-### Key Structural Principle: Thin `app/` Route Files
-Route files in `app/api/` exist primarily to satisfy Next.js filesystem routing and declare Vercel runtime exports (`export const runtime = ...`, `export const maxDuration = ...`), while immediately delegating to module handlers inside `Tallyback/src/api/`, `Tallyback/src/split/api/`, `Auth/src/`, or `Reviewscout/src/api/`.
+| Folder | Alias (`tsconfig.json`) | What's in it |
+| --- | --- | --- |
+| `Reviewscout/src/` | `@reviewscout/*` | `lib/youtube.ts` (search, transcripts, comments), `lib/captions.ts` (caption XML → text with `[mm:ss]` marks), `lib/llm.ts` (Gemini, then Groq), `lib/prompts.ts`, `lib/turns.ts`, `lib/store.ts` (Neon or local JSON), `api/*` (route handlers), `ui/Home.tsx` |
+| `Auth/src/` | `@signin/*` | `auth.ts` (Better Auth setup), `policy.ts` (roles and app access), `access.ts` (sign-in list, invites, feedback storage), `session.ts` (`appUser`, `adminUser`), `site.ts` (trusted origins, passkey site), `email.ts` + `emailPayload.ts` (Resend), `admin.ts`, `inviteApi.ts`, `feedbackApi.ts`, `ui/*` |
+| `ui/` | `@ui/*` | `ProgressRing.tsx`, the filling-circle loading indicator, and `progress.ts` (how it paces itself) |
+| `app/` | — | Routes, the shared layout, PWA manifest and icons |
+| `public/` | — | `index.html`, the landing page |
+| `emails/` | — | HTML for the three Resend templates (see [05](./05-DEVELOPER-SETUP-AND-RUNBOOK.md)) |
 
 ---
 
-## 3. Core Tech Stack
+## How a Review Scout search runs
 
-* **Framework:** Next.js `15.5.28` (App Router, React `19.1.10`, TypeScript `5`)
-* **Styling:** Tailwind CSS `v4` (`@tailwindcss/postcss`) + CSS custom properties in `app/globals.css` (`"Warm Paper & Ink"` palette: `--color-paper: #f6f4ef`, `--color-card: #ffffff`, `--color-ink: #1c1b19`, `--color-bad: #c2410c`, `--color-warn: #a16207`, `--color-good: #15803d`).
-* **Database Drivers:** `@neondatabase/serverless` (`1.2.0`) over Neon HTTP for app data (`Tallyback`, `Reviewscout`, `ty_access`), plus `pg` (`8.23.1`) connection pool (`max: 3`) for Better Auth (`Auth/src/auth.ts`).
-* **Validation:** `zod` (`4.6.7`) for strict API DTO validation in Split (`Tallyback/src/split/lib/service.ts`), Feedback/Invites (`Auth/src/`), and Bill Audit routes (`Tallyback/src/api/check.ts`, `sent.ts`).
-* **Auth:** `better-auth` (`1.7.10`) + `@better-auth/passkey` + `@simplewebauthn/browser` (`13.3.0`).
-* **Object Storage:** Private `@vercel/blob` (`BLOB_READ_WRITE_TOKEN`), with automatic fallback to `bill_photos` (`BYTEA`) inside Neon Postgres when Blob is unconfigured.
-* **Testing:** Built-in Node test runner executed via `tsx --test` (`npm test` runs 103 tests across `Tallyback/tests/`, `Auth/tests/`, `Reviewscout/tests/`, and `ui/`).
+A search is two requests, so the page can show which videos were found while the summary is still being written.
+
+1. **Find and read** — `POST /api/reviewscout/searches` (`Reviewscout/src/api/searches.ts`):
+   - searches YouTube for `"<topic> review"` and takes the top 2–8 videos (5 by default);
+   - fetches each video's English captions at the same time, preferring captions a person wrote over automatic ones. It asks as YouTube's Android, then iOS, client, because the web client hides caption tracks;
+   - turns each caption file into text with a `[mm:ss]` marker about once a minute, capped at 12,000 characters per video (`captions.ts`);
+   - optionally adds the top 20 viewer comments per video;
+   - saves the search, including all the transcripts (the *corpus*), and returns the videos found and any that were skipped (no transcript, region block, or YouTube rate limit).
+2. **Summarise** — `POST /api/reviewscout/searches/[id]/ask` with no message (`ask.ts`):
+   - sends the corpus and a fixed brief (`prompts.ts`) to the model;
+   - the brief asks for a verdict, where reviewers agree and disagree, deal-breakers and the videos used, every claim cited as `[Channel @ mm:ss](link)`, and "not covered in these videos" rather than a guess;
+   - saves the answer with the name of the model that wrote it.
+3. **Follow-ups** — the same `ask` route with a `message`. The model gets the whole conversation, with the original summary brief first (`turns.ts`), and answers from the saved corpus, so YouTube isn't asked again.
+
+### Models
+
+`Reviewscout/src/lib/llm.ts` tries, in order:
+
+1. Gemini `GEMINI_MODEL` (default `gemini-3.8-flash`), then `gemini-3.5-flash`, then `gemini-flash-latest`. Each is tried twice when it's busy (429/500/503); a model that times out (20 s per attempt) hands over to the next.
+2. Groq `GROQ_TEXT_MODEL` (default `openai/gpt-oss-20b`) if every Gemini model fails, or if there's no Gemini key. A short Groq rate limit (10 s or less) is waited out once.
+
+The Gemini attempts share a 35-second budget, which leaves room for the Groq backup inside Vercel's 60-second function limit (`maxDuration = 60` on both POST routes). With neither key set, the summary step returns a placeholder listing the videos collected.
 
 ---
 
-## 4. Rendering, Responsive UX & PWA Architecture
+## Sign-in and access
 
-### Auth Gating & Client-Server Boundary
-1. `app/(apps)/layout.tsx` wraps authenticated application views in `<AppNav />`, `<RequireSignIn>{children}</RequireSignIn>`, and `<TabBar />`.
-2. Every API route independently verifies the signed Better Auth session cookie and role grants on the server (`appUser(req, "tallyback")` in `Auth/src/session.ts`).
-3. Interactive receipt review (`Home.tsx`) and Split expense sheets (`EntryForms.tsx`, `GroupView.tsx`) run the **same deterministic TypeScript checks and split math** (`runChecks`, `splitAmount`, `allocateItemized`) in the browser for zero-latency feedback, while the server always recomputes and re-validates on save.
+- **Better Auth** (`Auth/src/auth.ts`) with three plugins: 6-digit email codes (`emailOTP`, 10 minutes, 3 tries, stored hashed), magic links (10 minutes, stored hashed) and passkeys (`@better-auth/passkey`, discoverable credentials). A `bearer()` plugin also accepts `Authorization: Bearer` tokens; it was added for TallyBack's mobile app and isn't used by anything here now.
+- **Invite-only**, enforced three times: before a code or link is sent (`hooks.before`), before an account is created, and before a session starts, which is what stops someone who was removed or suspended from signing in with a passkey.
+- **Who may do what** lives in one pure function, `can()` in `Auth/src/policy.ts`. There are two roles: *admin* (every app, plus `/admin`) and *member* (only the apps granted). Review Scout is the only app here now. People come from `ADMIN_EMAILS` (locked admins), the dashboard's list (`ty_access`) or the older `ALLOWED_EMAILS`.
+- **Every Review Scout route** starts with `appUser(req, "reviewscout")` from `Auth/src/session.ts`: 401 if signed out, 403 if the person has no access to Review Scout.
+- **Sessions** last 30 days and live in Postgres; the signed cookie is trusted for 5 minutes to skip most database reads.
+- **Trusted origins and the passkey site** come from `BETTER_AUTH_URL` (`Auth/src/site.ts`). `tinkeryard.dev` and `www.tinkeryard.dev` trust each other, and passkeys belong to `BETTER_AUTH_URL`'s host.
 
-### Mobile-First Viewport & Native Feel (`app/layout.tsx`, `app/globals.css`, `app/manifest.ts`)
-* **Notch & Home Indicator Handling:** `app/layout.tsx` exports `viewport: { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f6f4ef" }` and sets `appleWebApp: { capable: true, title: "Tinkeryard", statusBarStyle: "default" }`.
-* **iOS Safari Zoom Prevention:** Under `@media (max-width: 639px)`, `app/globals.css` enforces `font-size: 16px !important` on all `input`, `select`, and `textarea` elements (except `.text-hero` amount inputs at `2.75rem`) and sets `touch-action: manipulation` on buttons, links, labels, and `[role="tab"]` to eliminate 300ms double-tap zoom delays.
-* **Safe-Area Tab Bar Offsets:** `--tabbar-h: calc(60px + env(safe-area-inset-bottom))` adds bottom padding on mobile screens (`< 640px`), and modal bottom sheets apply `.pb-safe` (`max(1rem, env(safe-area-inset-bottom))`).
-* **Adaptive Tablet & Desktop Layout:** On `md:` viewports (`>= 768px`), the bottom `TabBar` yields to top navigation (`AppNav.tsx`), and Bill Review expands from `max-w-xl` to `md:max-w-4xl` with a 2-column split pane (`md:grid-cols-12`): sticky receipt image + bounding boxes on the left (`md:col-span-5`) and audit verdict/promise/line items on the right (`md:col-span-7`).
-* **PWA Installability:** `app/manifest.ts` configures `/manifest.webmanifest` (`display: "standalone"`, `start_url: "/home"`, dynamic PNG icons via `app/icon.tsx` & `app/apple-icon.tsx`, and Android home-screen shortcuts for *Check a bill*, *Split with friends*, and *Review Scout*). Note: no offline service worker is registered yet because OCR scanning and multi-user sync require network access.
+---
+
+## Storage
+
+Every part works the same way: Postgres (Neon) when `DATABASE_URL` is set, otherwise a local JSON file in `.data/`, so the app runs with no setup. Tables are created on first use; there's no SQL to run by hand. Details in [02](./02-DATABASE-SCHEMA-AND-LEDGER.md).
+
+The Review Scout and `Auth/src/access.ts` data code uses `@neondatabase/serverless` (Neon's HTTP driver); Better Auth uses `pg`. Moving to a non-Neon Postgres (such as Supabase) means swapping the Neon driver in those `db()` helpers.
+
+---
+
+## Redirects
+
+TallyBack's old addresses forward, with a 308 that keeps the method and body, to the same path on `https://tallyback.tinkeryard.dev`, so bookmarks, the app store listings and older mobile builds keep working (`next.config.ts`):
+
+| Old address on tinkeryard.dev | Goes to |
+| --- | --- |
+| `/tallyback`, `/tallyback/*` | `/tallyback/*` on the new site, with the query string |
+| `/api/tallyback/*` | `/api/tallyback/*` on the new site |
+| `/splitbill` | `/tallyback?tab=split` on the new site |
+| `/privacy`, `/terms` | the same pages on the new site (they were TallyBack's) |
+
+The old `reviewscout.tinkeryard.dev` subdomain also forwards to `/reviewscout`.
+
+---
+
+## Stack
+
+- **Framework:** Next.js 15 App Router, React 19, TypeScript, Tailwind CSS 4.
+- **YouTube:** `youtubei.js` (no API key; one session per server instance).
+- **AI:** `@google/genai` for Gemini; Groq through its OpenAI-compatible REST API.
+- **Database:** Neon Postgres via `@neondatabase/serverless`; Better Auth via `pg`.
+- **Email:** Resend's REST API, with designed templates and a plain-text fallback.
+- **Validation:** Zod on the sign-in, admin, invite and feedback routes.
+- **Tests:** Node's test runner through `tsx --test` (`npm test`).
+- **Hosting:** Vercel, deployed from `main`.
+
+---
+
+## Installable app (PWA)
+
+`app/manifest.ts` makes the site installable: it opens full-screen at `/home`, a launcher with your apps and, for admins, the dashboard. On phones a bottom tab bar (`app/(apps)/TabBar.tsx`) switches between Home and the apps you can open.
