@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cannotInvite, cannotInviteEmail, cannotRevoke, hashToken, inviteLimit, invitesLeft, inviteStatus, newToken, TOKEN, type Inviter } from "../src/invites";
 
-const member: Inviter = { email: "me@x.dev", admin: false, hasPasskey: true, apps: ["tallyback"] };
+const member: Inviter = { email: "me@x.dev", admin: false, hasPasskey: true, apps: ["reviewscout"] };
 
 test("invites: three each by default, set by INVITES_PER_PERSON (0 turns them off)", () => {
   assert.equal(inviteLimit(undefined), 3);

@@ -10,12 +10,6 @@ const PATHS: Record<AppId | "home" | "admin", React.ReactNode> = {
       <rect x="13.5" y="13.5" width="7" height="7" rx="2" />
     </>
   ),
-  tallyback: (
-    <>
-      <path d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21z" />
-      <path d="M9 8h6M9 12h6M9 16h3" />
-    </>
-  ),
   reviewscout: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="3" />

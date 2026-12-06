@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test Tallyback/tests/*.test.ts Reviewscout/tests/*.test.ts Auth/tests/*.test.ts ui/*.test.ts"
+    "test": "tsx --test Reviewscout/tests/*.test.ts Auth/tests/*.test.ts ui/*.test.ts"
   },
   "dependencies": {
     "@better-auth/core": "1.7.10",
@@ -15,7 +15,6 @@
     "@google/genai": "^1.52.0",
     "@neondatabase/serverless": "^1.2.0",
     "@simplewebauthn/browser": "13.3.0",
-    "@vercel/blob": "^2.8.2",
     "better-auth": "1.7.10",
     "better-call": "1.4.2",
     "next": "^15.5.28",
@@ -28,7 +27,6 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
-    "@supabase/supabase-js": "^2.118.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/pg": "8.23.1",

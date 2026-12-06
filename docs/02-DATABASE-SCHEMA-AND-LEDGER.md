@@ -1,5 +1,8 @@
 # 02 — Database Schema & Financial Ledger
 
+> **Note (Dec 2026):** TallyBack and its mobile app moved to their own repository ([krnellutla/Tallyback](https://github.com/krnellutla/Tallyback)) and site ([tallyback.tinkeryard.dev](https://tallyback.tinkeryard.dev)). Sections below about TallyBack, the mobile app, receipts, splitting (`bills`, `sb_*`) or `/api/tallyback` are historical; this repository now holds the landing page, Review Scout and the shared sign-in.
+
+
 All modules share one **Neon Serverless Postgres** database when `DATABASE_URL` (or `POSTGRES_URL`) is configured. When unset in local development, each module automatically persists JSON files into `.data/` (`db.json`, `splitbill.json`, `access.json`, `reviewscout.json`) using identical table/row abstractions.
 
 ---

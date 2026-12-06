@@ -10,21 +10,21 @@ test("policy: admins can use every app and manage users", () => {
   assert.equal(a.role, "admin");
   assert.equal(a.source, "settings");
   assert.ok(can(a, { type: "users:manage" }));
-  assert.deepEqual(appsFor(a), ["tallyback", "reviewscout"]);
+  assert.deepEqual(appsFor(a), ["reviewscout"]);
 });
 
 test("policy: members use only the apps they're granted, and never manage users", () => {
   const m = member(["reviewscout"]);
   assert.ok(can(m, { type: "app:use", app: "reviewscout" }));
-  assert.ok(!can(m, { type: "app:use", app: "tallyback" }));
+  assert.ok(!can(member([]), { type: "app:use", app: "reviewscout" }));
   assert.ok(!can(m, { type: "users:manage" }));
   assert.deepEqual(appsFor(m), ["reviewscout"]);
   assert.ok(can(member([]), { type: "sign-in" }), "a member with no apps can still sign in and see why");
 });
 
 test("policy: suspended or unknown people can do nothing, not even sign in", () => {
-  const s = member(["tallyback"], "suspended");
-  for (const action of [{ type: "sign-in" }, { type: "users:manage" }, { type: "app:use", app: "tallyback" }] as const) {
+  const s = member(["reviewscout"], "suspended");
+  for (const action of [{ type: "sign-in" }, { type: "users:manage" }, { type: "app:use", app: "reviewscout" }] as const) {
     assert.ok(!can(s, action));
     assert.ok(!can(null, action));
   }
@@ -32,9 +32,9 @@ test("policy: suspended or unknown people can do nothing, not even sign in", () 
 });
 
 test("policy: a dashboard record beats the old invite list, but never a settings admin", () => {
-  assert.deepEqual(appsFor(resolveAccess("old@example.com", settings, null)), ["tallyback", "reviewscout"]);
-  const restricted = resolveAccess("old@example.com", settings, { email: "old@example.com", role: "member", apps: ["reviewscout"], status: "active" });
-  assert.deepEqual(appsFor(restricted), ["reviewscout"]);
+  assert.deepEqual(appsFor(resolveAccess("old@example.com", settings, null)), ["reviewscout"]);
+  const restricted = resolveAccess("old@example.com", settings, { email: "old@example.com", role: "member", apps: [], status: "active" });
+  assert.deepEqual(appsFor(restricted), []);
   const ownerRecord = resolveAccess("owner@example.com", settings, { email: "owner@example.com", role: "member", apps: [], status: "suspended" });
   assert.equal(ownerRecord?.role, "admin", "the owner can't be locked out from the dashboard");
   assert.ok(can(ownerRecord, { type: "users:manage" }));
@@ -42,8 +42,9 @@ test("policy: a dashboard record beats the old invite list, but never a settings
 
 test("policy: pages map to apps by path", () => {
   assert.equal(appOfPath("/reviewscout"), "reviewscout");
-  assert.equal(appOfPath("/tallyback/anything"), "tallyback");
-  assert.equal(appOfPath("/tallybackish"), null);
+  assert.equal(appOfPath("/reviewscout/anything"), "reviewscout");
+  assert.equal(appOfPath("/reviewscoutish"), null);
+  assert.equal(appOfPath("/tallyback"), null); // moved to tallyback.tinkeryard.dev
   assert.equal(appOfPath("/admin"), null);
 });
 
@@ -55,9 +56,9 @@ test("emails: commas, spaces and newlines; case and whitespace ignored; empty me
   for (const v of [undefined, null, 42, { email: "a@b.c" }]) assert.equal(resolveAccess(v, settings, null), null);
 });
 
-test("policy: grants saved for SplitBill now open TallyBack (SplitBill became its Split tab)", () => {
-  assert.deepEqual(appsFromStored(["splitbill"]), ["tallyback"]);
-  assert.deepEqual(appsFromStored(["reviewscout", "splitbill", "tallyback"]), ["tallyback", "reviewscout"]);
+test("policy: grants for apps that left (TallyBack, SplitBill) are ignored here", () => {
+  assert.deepEqual(appsFromStored(["splitbill", "tallyback"]), []);
+  assert.deepEqual(appsFromStored(["reviewscout", "splitbill", "tallyback"]), ["reviewscout"]);
   assert.deepEqual(appsFromStored(["nonsense", 42, null]), []);
   assert.deepEqual(appsFromStored(undefined), []);
 });

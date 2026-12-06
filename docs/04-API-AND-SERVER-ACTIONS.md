@@ -1,5 +1,8 @@
 # 04 — API Reference, Route Handlers & Configuration
 
+> **Note (Dec 2026):** TallyBack and its mobile app moved to their own repository ([krnellutla/Tallyback](https://github.com/krnellutla/Tallyback)) and site ([tallyback.tinkeryard.dev](https://tallyback.tinkeryard.dev)). Sections below about TallyBack, the mobile app, receipts, splitting (`bills`, `sb_*`) or `/api/tallyback` are historical; this repository now holds the landing page, Review Scout and the shared sign-in.
+
+
 > **Scope:** Complete HTTP API contract, Zod validation schemas, response shapes, authorization/IDOR guards, error semantics, and environment/configuration reference across **Auth & Access**, **TallyBack (Bills & Split)**, and **Review Scout**.
 
 Tinkeryard uses Next.js App Router **Route Handlers** (`app/api/**/route.ts`) rather than `'use server'` Server Actions, with domain logic encapsulated in module-level handlers (`@signin/*`, `@tallyback/*`, `@reviewscout/*`). All application routes run on the Node.js runtime (`export const runtime = "nodejs"`).

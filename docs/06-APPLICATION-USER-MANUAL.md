@@ -1,5 +1,8 @@
 # 06 — Tinkeryard Application User Manual
 
+> **Note (Dec 2026):** TallyBack and its mobile app moved to their own repository ([krnellutla/Tallyback](https://github.com/krnellutla/Tallyback)) and site ([tallyback.tinkeryard.dev](https://tallyback.tinkeryard.dev)). Sections below about TallyBack, the mobile app, receipts, splitting (`bills`, `sb_*`) or `/api/tallyback` are historical; this repository now holds the landing page, Review Scout and the shared sign-in.
+
+
 > **Who this guide is for:** End users and group organizers using **TallyBack** (Receipt Auditing + Group Expense Splitting) and **Review Scout** across iPhone/Android (PWA), iPad/tablet, and desktop browsers.
 
 ---

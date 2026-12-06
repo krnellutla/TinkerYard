@@ -37,7 +37,7 @@ export function RequireSignIn({ children }: { children: React.ReactNode }) {
   }, [data]);
 
   const wall = (
-    <Wall id={WALL_ID} title="Sign in to the yard" intro="TallyBack and Review Scout use one account. No passwords: a passkey on your device, or a code by email.">
+    <Wall id={WALL_ID} title="Sign in to the yard" intro="One account for the Tinkeryard tools. No passwords: a passkey on your device, or a code by email.">
       <SignInPanel key={linkError ?? "panel"} errorCode={linkError} />
       <p className="mt-4 text-center text-xs text-muted">Invite-only for now: your email must be on the list.</p>
     </Wall>

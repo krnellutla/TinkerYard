@@ -1,5 +1,8 @@
 # 01 — Architecture & Tech Stack
 
+> **Note (Dec 2026):** TallyBack and its mobile app moved to their own repository ([krnellutla/Tallyback](https://github.com/krnellutla/Tallyback)) and site ([tallyback.tinkeryard.dev](https://tallyback.tinkeryard.dev)). Sections below about TallyBack, the mobile app, receipts, splitting (`bills`, `sb_*`) or `/api/tallyback` are historical; this repository now holds the landing page, Review Scout and the shared sign-in.
+
+
 Tinkeryard is a **single Next.js 15 App Router monolith** deploying to `tinkeryard.dev` from one codebase, one domain, and one shared environment configuration. Its primary flagship product is **TallyBack** (receipt auditing + expense splitting), alongside **Auth** (passwordless OTP + WebAuthn Passkeys + invite-only RBAC) and **Review Scout** (cited YouTube review summarization).
 
 ---

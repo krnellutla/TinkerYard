@@ -23,9 +23,6 @@
       }
     ],
     "paths": {
-      "@tallyback/*": [
-        "./Tallyback/src/*"
-      ],
       "@reviewscout/*": [
         "./Reviewscout/src/*"
       ],
