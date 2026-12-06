@@ -108,7 +108,7 @@ Requests from another website are refused (`403`): only the origins from `BETTER
 
 The admin routes refuse (`409`) changes that would lock things up: changing someone named in `ADMIN_EMAILS`, demoting, suspending or removing yourself, or leaving no active admin.
 
-> The feedback form (`Auth/src/ui/Feedback.tsx`) isn't shown on any page here at the moment; the route and the inbox in `/admin` still work.
+> No page here shows a feedback form at the moment (TallyBack's was the only one); the route and the inbox in `/admin` still work.
 
 ---
 
