@@ -47,7 +47,7 @@ export const linkMessage = (to: string, url: string): Message => ({
 export interface Notice {
   to: string;
   subject: string;
-  app: string; // e.g. "TallyBack"
+  app: string; // e.g. "Review Scout"
   heading: string;
   message: string;
   buttonText: string;

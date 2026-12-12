@@ -32,7 +32,7 @@ test("email: every template variable is a string (Resend rejects numbers for str
 
 test("email: notifications fill every variable the template declares", () => {
   const body = resendBody(
-    notificationMessage({ to: "a@b.co", subject: "Added", app: "TallyBack", heading: "You were added", message: "Hi", buttonText: "Open", buttonUrl: "https://x" }),
+    notificationMessage({ to: "a@b.co", subject: "Added", app: "Review Scout", heading: "You were added", message: "Hi", buttonText: "Open", buttonUrl: "https://x" }),
     FROM,
     { RESEND_TEMPLATE_NOTIFICATION: "tmpl_n" },
   );
