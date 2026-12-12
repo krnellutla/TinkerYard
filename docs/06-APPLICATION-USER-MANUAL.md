@@ -63,9 +63,14 @@ It opens full-screen on a home page with your apps. On phones, a tab bar at the 
 
 ## For admins: who can get in
 
-Admins see **Admin dashboard** in the account menu (`/admin`).
+Admins named in the site's `ADMIN_EMAILS` setting see **Admin dashboard** in the account menu (`/admin`). Before it opens, it asks you to confirm it's you, twice:
 
-- **Add someone:** their email, a role (**Admin**: everything, including this dashboard; **Member**: only the apps you tick) and the apps they can use. They aren't emailed: tell them to open tinkeryard.dev and sign in with that address, or invite them from the account menu instead.
+1. **Passkey:** confirm with Face ID, Touch ID, Windows Hello or a security key. If your account has no passkey yet, add one on that device when asked.
+2. **Email code:** a 6-digit code is emailed to you straight after the passkey step. Type it in; it works for 10 minutes and 5 tries, and you can ask for a new one every 30 seconds.
+
+The dashboard then stays open on that device for 12 hours. Signing out, or using another device, asks again.
+
+- **Add someone:** their email, a role (**Admin**: every app and unlimited invites, but not this dashboard, which is only for `ADMIN_EMAILS`; **Member**: only the apps you tick) and the apps they can use. They aren't emailed: tell them to open tinkeryard.dev and sign in with that address, or invite them from the account menu instead.
 - **Edit role & apps**; **Suspend** (signs them out everywhere at once, and blocks sign-in) or **Reactivate**; and **Remove** (for people added in the dashboard).
 - People in `ADMIN_EMAILS` are marked as locked: they can only change in the server settings, so the owner can never be locked out. You also can't demote, suspend or remove yourself, or leave the site with no admin.
 - The **Change log** shows who changed what, and **Feedback** collects notes people send (mark each one **Done**, or **Reopen** it).

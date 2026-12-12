@@ -11,6 +11,7 @@ import { APP_IDS, appsFromStored, isRole, normalEmail, parseEmails, resolveAcces
 //   ty_access_log  every change: who did it, to whom, what changed
 //   ty_invites     invites members sent their friends (rules: invites.ts)
 //   ty_feedback    what people tell us from the apps (feedbackApi.ts), read in /admin
+//   ty_admin_mfa   the admin dashboard's two-step check, one row per signed-in session (adminMfa.ts)
 
 type Row = Record<string, unknown>;
 type Sql = ReturnType<typeof neon>;
@@ -56,6 +57,13 @@ const SCHEMA = [
     resolved_at timestamptz
   )`,
   `create index if not exists ty_feedback_time_idx on ty_feedback (created_at desc)`,
+  `create table if not exists ty_admin_mfa (
+    session_id text primary key,
+    email text not null,
+    state jsonb not null,
+    updated_at timestamptz not null default now()
+  )`,
+  `create index if not exists ty_admin_mfa_time_idx on ty_admin_mfa (updated_at)`,
 ];
 
 const dbUrl = () => (process.env.DATABASE_URL || process.env.POSTGRES_URL || "").trim().replace(/^["']|["']$/g, "");
@@ -78,13 +86,13 @@ async function db(): Promise<Sql | null> {
 }
 
 const DB_FILE = path.join(process.env.VERCEL ? os.tmpdir() : process.cwd(), ".data", "access.json");
-type Local = { ty_access: Row[]; ty_access_log: Row[]; ty_invites: Row[]; ty_feedback: Row[] };
+type Local = { ty_access: Row[]; ty_access_log: Row[]; ty_invites: Row[]; ty_feedback: Row[]; ty_admin_mfa: Row[] };
 async function local(): Promise<Local> {
   try {
     const d = JSON.parse(await fs.readFile(DB_FILE, "utf8"));
-    return { ty_access: d.ty_access ?? [], ty_access_log: d.ty_access_log ?? [], ty_invites: d.ty_invites ?? [], ty_feedback: d.ty_feedback ?? [] };
+    return { ty_access: d.ty_access ?? [], ty_access_log: d.ty_access_log ?? [], ty_invites: d.ty_invites ?? [], ty_feedback: d.ty_feedback ?? [], ty_admin_mfa: d.ty_admin_mfa ?? [] };
   } catch {
-    return { ty_access: [], ty_access_log: [], ty_invites: [], ty_feedback: [] };
+    return { ty_access: [], ty_access_log: [], ty_invites: [], ty_feedback: [], ty_admin_mfa: [] };
   }
 }
 async function localWrite(d: Local) {
@@ -326,3 +334,35 @@ export async function setFeedbackResolved(id: string, resolved: boolean) {
   }
   await sql.query(`update ty_feedback set resolved_at = ${resolved ? "now()" : "null"} where id = $1`, [id]);
 }
+
+// ---- the admin dashboard's two-step check (rules: adminStepUp.ts) ----
+// One row per Better Auth session; the state is small JSON. Rows untouched for two days are cleared out
+// whenever a row is saved, so signed-out sessions don't pile up.
+
+export async function readStepUp(sessionId: string): Promise<Record<string, unknown> | null> {
+  const sql = await db();
+  const row = sql
+    ? (await selectJson(sql, `select state from ty_admin_mfa where session_id = $1`, [sessionId]))[0]
+    : (await local()).ty_admin_mfa.find((r) => r.session_id === sessionId);
+  return row ? (row.state as Record<string, unknown>) : null;
+}
+
+export async function writeStepUp(sessionId: string, email: string, state: object) {
+  const sql = await db();
+  if (!sql) {
+    const d = await local();
+    const cutoff = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    d.ty_admin_mfa = [
+      ...d.ty_admin_mfa.filter((r) => r.session_id !== sessionId && String(r.updated_at) > cutoff),
+      { session_id: sessionId, email, state, updated_at: new Date().toISOString() },
+    ];
+    return localWrite(d);
+  }
+  await sql.query(
+    `insert into ty_admin_mfa (session_id, email, state, updated_at) values ($1, $2, $3, now())
+     on conflict (session_id) do update set email = excluded.email, state = excluded.state, updated_at = now()`,
+    [sessionId, email, JSON.stringify(state)],
+  );
+  await sql.query(`delete from ty_admin_mfa where updated_at < now() - interval '2 days'`);
+}
+

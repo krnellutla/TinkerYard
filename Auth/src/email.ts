@@ -1,5 +1,5 @@
 import "server-only";
-import { codeMessage, linkMessage, notificationMessage, resendBody, type Message, type Notice } from "./emailPayload";
+import { adminCodeMessage, codeMessage, linkMessage, notificationMessage, resendBody, type Message, type Notice } from "./emailPayload";
 
 // Every Tinkeryard email goes out through Resend, using the designed templates in /emails when their
 // IDs are set (RESEND_TEMPLATE_*), and plain text otherwise. In local development without
@@ -33,6 +33,7 @@ async function send(m: Message) {
 }
 
 export const sendCode = (to: string, code: string) => send(codeMessage(to, code));
+export const sendAdminCode = (to: string, code: string) => send(adminCodeMessage(to, code));
 export const sendLink = (to: string, url: string) => send(linkMessage(to, url));
 // For any app's notices (group invites, reminders): one layout, the "notification" template.
 export const sendNotification = (n: Notice) => send(notificationMessage(n));

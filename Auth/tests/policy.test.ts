@@ -62,3 +62,18 @@ test("policy: grants for apps that left (TallyBack, SplitBill) are ignored here"
   assert.deepEqual(appsFromStored(["nonsense", 42, null]), []);
   assert.deepEqual(appsFromStored(undefined), []);
 });
+
+test("policy: the admin dashboard is only for admins named in ADMIN_EMAILS", () => {
+  const owner = resolveAccess("owner@example.com", settings, null)!;
+  assert.equal(can(owner, { type: "admin:dashboard" }), true);
+  // Promoted to admin inside the dashboard: every app and unlimited invites, but not the dashboard,
+  // so a stolen session can't make a new dashboard admin.
+  const promoted = resolveAccess("p@x.dev", settings, { email: "p@x.dev", role: "admin", apps: [], status: "active" })!;
+  assert.equal(can(promoted, { type: "users:manage" }), true);
+  assert.equal(can(promoted, { type: "app:use", app: "reviewscout" }), true);
+  assert.equal(can(promoted, { type: "admin:dashboard" }), false);
+  // Old invite list (ALLOWED_EMAILS) members and plain members never get it.
+  assert.equal(can(resolveAccess("old@example.com", settings, null), { type: "admin:dashboard" }), false);
+  assert.equal(can(member(["reviewscout"]), { type: "admin:dashboard" }), false);
+  assert.equal(can(null, { type: "admin:dashboard" }), false);
+});

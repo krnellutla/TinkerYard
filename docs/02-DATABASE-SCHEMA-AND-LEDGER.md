@@ -16,7 +16,7 @@ What Tinkeryard stores, where, and who can read it. (The file keeps its old name
 | Part | Postgres tables | Local file |
 | --- | --- | --- |
 | Review Scout (`Reviewscout/src/lib/store.ts`) | `scout_searches` | `.data/reviewscout.json` |
-| Sign-in list, invites, feedback (`Auth/src/access.ts`) | `ty_access`, `ty_access_log`, `ty_invites`, `ty_feedback` | `.data/access.json` |
+| Sign-in list, invites, feedback (`Auth/src/access.ts`) | `ty_access`, `ty_access_log`, `ty_invites`, `ty_feedback`, `ty_admin_mfa` | `.data/access.json` |
 | Better Auth (`Auth/src/auth.ts`) | `user`, `session`, `account`, `verification`, `passkey` | in memory |
 
 > **Shared database:** the production Neon database is also used by TallyBack at tallyback.tinkeryard.dev, which keeps its own tables (`bills`, `sb_*` and others) there and shares the Better Auth and `ty_*` tables, so the same accounts work on both sites. Keep that in mind before dropping tables or moving this site to another database.
@@ -81,6 +81,10 @@ Sending an invite also adds the friend to `ty_access` as a member with the invit
 ### `ty_feedback` — notes sent from the feedback form
 
 `id`, `email`, `app`, `mood` (1–5 or null), `kind` (`idea`, `problem`, `praise`), `message` (up to 2,000 characters), `page` (the path only: the `?query` and `#hash` are dropped), `device` (browser user agent), `created_at`, `resolved_at`. Each person can send 20 a day. Admins read them under **Feedback** in `/admin`.
+
+### `ty_admin_mfa` — the admin dashboard's two-step check
+
+One row per Better Auth session that has started the check: `session_id` (primary key), `email`, `state` (jsonb: the pending passkey challenge, when the passkey was confirmed, the HMAC of the emailed code with its expiry and wrong-try count, and `verifiedUntil`), `updated_at`. The code itself is never stored. Rows untouched for two days are deleted whenever a row is saved. Rules: `Auth/src/adminStepUp.ts`.
 
 ---
 

@@ -26,7 +26,7 @@ GEMINI_API_KEY=your-gemini-key   # or GROQ_API_KEY; without either, summaries ar
 npm run dev
 ```
 
-Then open http://localhost:3000 (the landing page) and http://localhost:3000/reviewscout. Sign in with the email in `ADMIN_EMAILS`: without `RESEND_API_KEY`, the 6-digit code is printed in the terminal running `npm run dev`.
+Then open http://localhost:3000 (the landing page) and http://localhost:3000/reviewscout. Sign in with the email in `ADMIN_EMAILS`: without `RESEND_API_KEY`, the 6-digit code is printed in the terminal running `npm run dev`. Opening `/admin` then asks for a passkey (add one on this device when prompted) and a second, admin-only code, which is printed the same way ("… is your Tinkeryard admin code").
 
 ---
 
@@ -123,6 +123,8 @@ Vercel deploys `main` to production on every push.
 | The summary is a placeholder | Neither `GEMINI_API_KEY` nor `GROQ_API_KEY` is set | Set one and restart |
 | `403` after signing in | The email isn't in `ADMIN_EMAILS`, `ALLOWED_EMAILS` or `/admin`, or it's suspended, or it has no access to Review Scout | Add or reactivate them in `/admin`, with Review Scout ticked |
 | "That email isn't on the list" when asking for a code | The email isn't invited | Add it in `/admin`, or have a member invite it |
+| `/admin` says the dashboard is only for admins named in `ADMIN_EMAILS` | Only people in that setting can open the dashboard; promoting someone to admin inside it doesn't count | Add their email to `ADMIN_EMAILS` and redeploy |
+| An admin is stuck on "Confirm it's you" | No passkey on this device, the passkey prompt was closed, or the code expired or ran out of tries | Add or use a passkey on this device, then use **Send a new code**; codes work for 10 minutes and 5 tries |
 | A member can't send invites | No passkey on their account yet, or their invites are used up (`INVITES_PER_PERSON`) | Add a passkey from the account menu; admins have no limit |
 | Passkey sign-in fails with an origin or site error | The address in the browser doesn't match `BETTER_AUTH_URL` (e.g. `127.0.0.1` vs `localhost`, or a preview URL) | Use the address in `BETTER_AUTH_URL` |
 | Codes don't arrive in production | `RESEND_API_KEY` missing, or the sender domain isn't verified | Check the Vercel logs for `[email]` lines and the domain in Resend |

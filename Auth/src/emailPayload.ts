@@ -37,6 +37,13 @@ export const codeMessage = (to: string, code: string): Message => ({
   template: { envKey: TEMPLATE_ENV.code, variables: { CODE: code, MINUTES } },
 });
 
+// The admin dashboard's second step (adminMfa.ts): plain text, no template, so it can't be mistaken for a sign-in code.
+export const adminCodeMessage = (to: string, code: string): Message => ({
+  to,
+  subject: `${code} is your Tinkeryard admin code`,
+  text: `Your code to open the Tinkeryard admin dashboard is ${code}\n\nIt works for ${MINUTES} minutes, after the passkey check you just did. If that wasn't you, someone has your session and your passkey device: sign out everywhere and tell the site owner.`,
+});
+
 export const linkMessage = (to: string, url: string): Message => ({
   to,
   subject: "Your Tinkeryard sign-in link",

@@ -4,9 +4,11 @@ import { Loading } from "@ui/ProgressRing";
 import { useCallback, useEffect, useState } from "react";
 import type { AppId, Role, Status } from "../policy";
 import { refreshAccess } from "./access";
+import { AdminVerify } from "./AdminVerify";
 
 // /admin: who can sign in, their role, which apps they can use, and a log of every change.
-// Only admins reach this page (Gate.tsx), and every call below is checked again on the server (admin.ts).
+// Only admins named in ADMIN_EMAILS reach this page (Gate.tsx), and only after the two-step check
+// (AdminVerify.tsx); every call below is checked again on the server (session.ts adminUser).
 
 interface Person {
   email: string;
@@ -39,9 +41,12 @@ interface Draft {
 async function call(method: string, url: string, body?: unknown) {
   const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error ?? `Something went wrong (${r.status}).`);
+  if (!r.ok) throw Object.assign(new Error(j.error ?? `Something went wrong (${r.status}).`), { code: j.code as string | undefined });
   return j;
 }
+
+// The server's "pass the two-step check first" reply (session.ts adminUser).
+const needsVerify = (e: unknown) => (e as { code?: string })?.code === "admin_2fa";
 
 const field = "rounded-xl border border-line bg-card px-3 py-2 outline-none focus:border-ink";
 const chip = "rounded-full px-2 py-0.5 text-xs font-medium";
@@ -54,7 +59,17 @@ export default function AdminDashboard() {
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState("");
 
-  const reload = useCallback(() => call("GET", "/api/admin/people").then(setData, (e) => setError(e.message)), []);
+  // The server asks for the two-step check (passkey + email code) before the first load, and again
+  // once 12 hours have passed: show it instead of the dashboard, then load.
+  const [verify, setVerify] = useState(false);
+  const reload = useCallback(
+    () =>
+      call("GET", "/api/admin/people").then(setData, (e) => {
+        if (needsVerify(e)) setVerify(true);
+        else setError(e.message);
+      }),
+    [],
+  );
   useEffect(() => {
     reload();
   }, [reload]);
@@ -70,13 +85,24 @@ export default function AdminDashboard() {
       setNote(done);
       setEditing(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (needsVerify(e)) setVerify(true);
+      else setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
   }
   const save = (d: Draft, done: string) => act(() => call("POST", "/api/admin/people", d), done);
 
+  if (verify)
+    return (
+      <AdminVerify
+        onVerified={() => {
+          setVerify(false);
+          setError(null);
+          reload();
+        }}
+      />
+    );
   if (!data)
     return <main className="mx-auto max-w-3xl px-4 pt-8">{error ? <p className="rounded-xl bg-bad-soft p-3 text-sm text-bad">{error}</p> : <Loading label="Loading people" expectedMs={1500} />}</main>;
 

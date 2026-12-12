@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codeMessage, linkMessage, notificationMessage, resendBody } from "../src/emailPayload";
+import { adminCodeMessage, codeMessage, linkMessage, notificationMessage, resendBody } from "../src/emailPayload";
 
 const FROM = "Tinkeryard <login@tinkeryard.dev>";
 
@@ -39,4 +39,12 @@ test("email: notifications fill every variable the template declares", () => {
   assert.ok("template" in body);
   assert.deepEqual(Object.keys(body.template.variables).sort(), ["APP_NAME", "BUTTON_TEXT", "BUTTON_URL", "HEADING", "MESSAGE", "PREVIEW_TEXT"]);
   assert.equal(body.template.variables.PREVIEW_TEXT, "You were added");
+});
+
+test("email: the admin code is plain text and names the admin dashboard, never the sign-in template", () => {
+  const m = adminCodeMessage("owner@x.dev", "004821");
+  assert.equal(m.subject, "004821 is your Tinkeryard admin code");
+  assert.match(m.text, /admin dashboard is 004821/);
+  const body = resendBody(m, FROM, { RESEND_TEMPLATE_SIGN_IN_CODE: "tmpl_123" });
+  assert.ok(!("template" in body));
 });

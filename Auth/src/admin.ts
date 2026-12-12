@@ -57,7 +57,7 @@ export const me = json(async (req) => {
     role: access?.role ?? null,
     status: access?.status ?? null,
     apps: appsFor(access),
-    admin: can(access, { type: "users:manage" }),
+    admin: can(access, { type: "admin:dashboard" }), // shows the dashboard link; opening it also needs the two-step check
   });
 });
 

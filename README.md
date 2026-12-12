@@ -10,7 +10,7 @@
 
 - **Landing page (`/`):** plain HTML in `public/index.html`; its TallyBack links point at the new site.
 - **Review Scout (`/reviewscout`):** fetches and synthesizes YouTube review transcripts and viewer comments into grounded Q&A threads (`Reviewscout/`).
-- **Invite-only sign-in & access (`Auth/`):** Better Auth passwordless 6-digit email OTP, magic links, WebAuthn passkeys, admin people management (`/admin`), passkey-gated friend invites (`INVITES_PER_PERSON`) and the feedback inbox.
+- **Invite-only sign-in & access (`Auth/`):** Better Auth passwordless 6-digit email OTP, magic links, WebAuthn passkeys, admin people management (`/admin`, only for `ADMIN_EMAILS`, behind a passkey + emailed-code check), passkey-gated friend invites (`INVITES_PER_PERSON`) and the feedback inbox.
 - **Shared UI (`ui/`):** the filling-circle progress ring.
 
 ---

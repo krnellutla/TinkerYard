@@ -25,7 +25,7 @@ export const appLabel = (id: AppId) => APPS.find((a) => a.id === id)!.label;
 
 export type Permission = "apps:all" | "users:manage";
 export const ROLES = {
-  admin: { label: "Admin", about: "Every app, plus the admin dashboard: add people, set roles and app access.", permissions: ["apps:all", "users:manage"] },
+  admin: { label: "Admin", about: "Every app and unlimited invites. The admin dashboard itself only opens for people named in ADMIN_EMAILS, after a passkey and an email code.", permissions: ["apps:all", "users:manage"] },
   member: { label: "Member", about: "Only the apps an admin grants.", permissions: [] },
 } as const satisfies Record<string, { label: string; about: string; permissions: readonly Permission[] }>;
 export type Role = keyof typeof ROLES;
@@ -42,7 +42,11 @@ export interface Access {
   source: "settings" | "dashboard";
 }
 
-export type Action = { type: "app:use"; app: AppId } | { type: "users:manage" } | { type: "sign-in" };
+// "admin:dashboard" is stricter than "users:manage": only admins named in ADMIN_EMAILS (source "settings")
+// may open /admin, so nobody can make themselves a dashboard admin from inside the dashboard. They must
+// also pass the dashboard's two-step check (passkey, then an emailed code: adminStepUp.ts); that part is
+// per session, so it's checked by the server routes (session.ts), not here.
+export type Action = { type: "app:use"; app: AppId } | { type: "users:manage" } | { type: "admin:dashboard" } | { type: "sign-in" };
 
 const has = (a: Access, p: Permission) => (ROLES[a.role].permissions as readonly Permission[]).includes(p);
 
@@ -54,6 +58,8 @@ export function can(access: Access | null | undefined, action: Action): boolean 
       return true;
     case "users:manage":
       return has(access, "users:manage");
+    case "admin:dashboard":
+      return has(access, "users:manage") && access.source === "settings";
     case "app:use":
       return has(access, "apps:all") || access.apps.includes(action.app);
   }

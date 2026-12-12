@@ -25,7 +25,7 @@ const MESSAGES: Record<string, string> = {
 };
 
 // null: created (or this device already had one); "": cancelled; anything else: what went wrong.
-async function createPasskey(): Promise<string | null> {
+export async function createPasskey(): Promise<string | null> {
   try {
     const r = await afterPendingCleared(() => authClient.passkey.addPasskey({ name: deviceLabel() }));
     const err = r?.error as { code?: string; message?: string } | null | undefined;

@@ -9,7 +9,7 @@ Every route below is a thin file under `app/api/` that re-exports a handler from
 | Check | Used by | Fails with |
 | --- | --- | --- |
 | `appUser(req, "reviewscout")` (`Auth/src/session.ts`) | Every Review Scout route | `401 { error, code: "sign_in" }` when signed out; `403 { error, code: "no_access" }` without access to Review Scout (not granted, suspended, or removed since signing in) |
-| `adminUser(req)` | `/api/admin/people`, reading and resolving feedback | `401` signed out; `403` not an admin |
+| `adminUser(req)` | `/api/admin/people`, reading and resolving feedback | `401` signed out; `403 no_access` not an admin named in `ADMIN_EMAILS`; `403 admin_2fa` the two-step check (passkey + email code) hasn't been passed on this session in the last 12 hours |
 | `signedInUser(req)` | `/api/access`, `/api/invites`, sending feedback | `401` signed out |
 
 Sign-in itself is cookie-based (Better Auth). Better Auth also accepts `Authorization: Bearer <token>` (its `bearer()` plugin), which nothing in this site uses now.
@@ -96,6 +96,8 @@ Requests from another website are refused (`403`): only the origins from `BETTER
 | Route | Who | What |
 | --- | --- | --- |
 | `GET /api/access` | Signed in | `{ email, role, status, apps, admin }`: what the nav, the sign-in wall and `/admin` show you |
+| `GET /api/admin/verify` | `ADMIN_EMAILS` admins | Where this session is in the two-step check: `{ email, hasPasskey, stage: "passkey"\|"code"\|"verified", codeSent, resendInSec, attemptsLeft, verifiedUntil }` |
+| `POST /api/admin/verify` | `ADMIN_EMAILS` admins, from this site's own origin | `{ step: "passkey-options" }` returns WebAuthn options limited to your passkeys. `{ step: "passkey", response }` checks the passkey and emails the code. `{ step: "send-code" }` resends (`429` within 30 seconds). `{ step: "code", code: "123456" }` opens the dashboard for 12 hours; wrong codes return `400` with `code` `wrong`, `expired`, `too_many`, `no_code` or `no_passkey` |
 | `GET /api/admin/people` | Admins | Everyone on any list, the last 50 changes, the apps and roles |
 | `POST /api/admin/people` | Admins | Add or change someone: `{ email, role: "admin"\|"member", apps: ["reviewscout"], status: "active"\|"suspended", note }` (note up to 200 characters). Suspending signs them out everywhere. |
 | `DELETE /api/admin/people?email=…` | Admins | Take someone off the dashboard list. If they're still in `ALLOWED_EMAILS` they fall back to that; otherwise they're signed out. |
