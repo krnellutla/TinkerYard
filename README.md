@@ -2,7 +2,7 @@
 
 > Small AI tools built in the open, at [tinkeryard.dev](https://tinkeryard.dev): the landing page, **Review Scout** (grounded YouTube review synthesizer) and the shared sign-in, built on **Next.js 15 App Router**, **Neon Serverless Postgres** and **Better Auth** (Email OTP + Magic Link + WebAuthn Passkeys).
 >
-> **TallyBack** (receipt auditing + group expense splitting, web and mobile) moved to its own repository, [krnellutla/Tallyback](https://github.com/krnellutla/Tallyback), and runs at [tallyback.tinkeryard.dev](https://tallyback.tinkeryard.dev). Its old addresses here (`/tallyback/*`, `/api/tallyback/*`, `/splitbill`, `/privacy`, `/terms`) forward there (`next.config.ts`).
+> **TallyBack** (receipt auditing + group expense splitting, web and mobile) moved to its own repository, [krnellutla/Tallyback](https://github.com/krnellutla/Tallyback), and runs at [tallyback.tinkeryard.dev](https://tallyback.tinkeryard.dev). Its old addresses here (`/tallyback/*`, `/splitbill`, `/privacy`, `/terms`) redirect there, and `/api/tallyback/*` is proxied there (`next.config.ts`).
 
 ---
 
