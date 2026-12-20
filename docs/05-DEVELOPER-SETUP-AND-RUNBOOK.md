@@ -108,7 +108,7 @@ Vercel deploys `main` to production on every push.
    - `RESEND_API_KEY`, `EMAIL_FROM`, the three `RESEND_TEMPLATE_*` ids, and optionally `FEEDBACK_EMAIL`.
    - `GEMINI_API_KEY`, and optionally `GROQ_API_KEY` as a backup.
 2. **Addresses:** `tinkeryard.dev` and `www.tinkeryard.dev` trust each other for sign-in. Passkeys belong to the host in `BETTER_AUTH_URL`, so keep it stable: changing it means everyone adds a new passkey.
-3. **TallyBack forwarding:** keep the redirects in `next.config.ts` (`/tallyback/*`, `/api/tallyback/*`, `/splitbill`, `/privacy`, `/terms` → tallyback.tinkeryard.dev). The app store listings and older TallyBack mobile builds still use them.
+3. **TallyBack forwarding:** keep the forwarding in `next.config.ts` to tallyback.tinkeryard.dev: redirects for `/tallyback/*`, `/splitbill`, `/privacy`, `/terms`, and a rewrite (proxy) for `/api/tallyback/*` so the mobile app's `Authorization` header survives. The app store listings and older TallyBack mobile builds still use them.
 4. **After a deploy:** check `/`, `/reviewscout` (the sign-in wall when signed out), that `/privacy` forwards to tallyback.tinkeryard.dev, and `/manifest.webmanifest`.
 
 ---

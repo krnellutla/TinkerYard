@@ -11,5 +11,5 @@
   - [`docs/06-APPLICATION-USER-MANUAL.md`](docs/06-APPLICATION-USER-MANUAL.md) — end-user flows
 
 ## 2. Architecture & Release Invariants
-- **TallyBack lives elsewhere:** web, API and the Expo mobile app moved to [krnellutla/Tallyback](https://github.com/krnellutla/Tallyback) and run at `https://tallyback.tinkeryard.dev`. Don't re-add TallyBack code here; keep the forwarding redirects in `next.config.ts` (`/tallyback/*`, `/api/tallyback/*`, `/splitbill`, `/privacy`, `/terms`) so old links, store listings and older app builds keep working.
+- **TallyBack lives elsewhere:** web, API and the Expo mobile app moved to [krnellutla/Tallyback](https://github.com/krnellutla/Tallyback) and run at `https://tallyback.tinkeryard.dev`. Don't re-add TallyBack code here; keep the forwarding in `next.config.ts` so old links, store listings and older app builds keep working. Pages (`/tallyback/*`, `/splitbill`, `/privacy`, `/terms`) are 308 redirects. `/api/tallyback/*` must stay a **rewrite (proxy), never a redirect**: iOS drops the `Authorization` header on a cross-host redirect, which made every call from mobile build 2 return 401.
 - **Canonical host:** `https://www.tinkeryard.dev` (apex `tinkeryard.dev` redirects to `www`; see `Auth/src/site.ts`).

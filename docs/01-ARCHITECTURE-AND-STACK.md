@@ -23,7 +23,7 @@ graph TD
         Admin["/admin\nAuth/src/ui/Admin.tsx"]
         RSAPI["/api/reviewscout/searches/*"]
         AuthAPI["/api/auth/* (Better Auth)\n/api/access, /api/admin/people\n/api/invites, /api/feedback"]
-        Redirects["next.config.ts redirects\n/tallyback/*, /api/tallyback/*,\n/splitbill, /privacy, /terms"]
+        Redirects["next.config.ts forwarding\n/tallyback/*, /splitbill, /privacy, /terms (308)\n/api/tallyback/* (proxied)"]
     end
 
     YouTube["YouTube\n(youtubei.js: search, captions, comments)"]
@@ -111,12 +111,12 @@ The Review Scout and `Auth/src/access.ts` data code uses `@neondatabase/serverle
 
 ## Redirects
 
-TallyBack's old addresses forward, with a 308 that keeps the method and body, to the same path on `https://tallyback.tinkeryard.dev`, so bookmarks, the app store listings and older mobile builds keep working (`next.config.ts`):
+TallyBack's old addresses forward to the same path on `https://tallyback.tinkeryard.dev`, so bookmarks, the app store listings and older mobile builds keep working (`next.config.ts`). Pages use a 308 redirect, which keeps the method and body. The API is **proxied** (a Next.js rewrite) instead: iOS drops the `Authorization` header when a request is redirected to another host, so redirected API calls from mobile build 2 all came back 401. Don't turn it back into a redirect.
 
 | Old address on tinkeryard.dev | Goes to |
 | --- | --- |
 | `/tallyback`, `/tallyback/*` | `/tallyback/*` on the new site, with the query string |
-| `/api/tallyback/*` | `/api/tallyback/*` on the new site |
+| `/api/tallyback/*` | proxied to `/api/tallyback/*` on the new site (not a redirect) |
 | `/splitbill` | `/tallyback?tab=split` on the new site |
 | `/privacy`, `/terms` | the same pages on the new site (they were TallyBack's) |
 
