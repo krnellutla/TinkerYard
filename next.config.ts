@@ -10,14 +10,18 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: __dirname,
   // The landing page is plain HTML in public/; serve it at the root.
   async rewrites() {
-    return [{ source: "/", destination: "/index.html" }];
+    return [
+      { source: "/", destination: "/index.html" },
+      // TallyBack's API is passed through, not redirected: phones still on build 2 call it here, and iOS drops
+      // the sign-in header when a request is redirected to another site (so every call came back 401).
+      { source: "/api/tallyback/:path*", destination: `${TALLYBACK}/api/tallyback/:path*` },
+    ];
   },
   async redirects() {
     return [
       // TallyBack's pages and API now live on its own site. 308 keeps the method and body (API POSTs).
       { source: "/tallyback", destination: `${TALLYBACK}/tallyback`, permanent: true },
       { source: "/tallyback/:path*", destination: `${TALLYBACK}/tallyback/:path*`, permanent: true },
-      { source: "/api/tallyback/:path*", destination: `${TALLYBACK}/api/tallyback/:path*`, permanent: true },
       { source: "/splitbill", destination: `${TALLYBACK}/tallyback?tab=split`, permanent: true },
       // The privacy and terms pages were TallyBack's (the app stores link to them).
       { source: "/privacy", destination: `${TALLYBACK}/privacy`, permanent: true },
